@@ -286,7 +286,9 @@ end
 coord_record_thread local.player:
 	local.holdtime = 1.0
 	local.heldsince = NIL
-	local.recorded = 0
+	local.preview_active = 0
+	local.preview_pos = NIL
+	local.preview_color = NIL
 	local.deletehold = 0.5
 	local.deleteheldsince = NIL
 	local.deleted = 0
@@ -300,6 +302,13 @@ coord_record_thread local.player:
 		{
 			if (local.player.fireheld)
 			{
+				if (local.preview_active)
+				{
+					waitthread clear_preview_visuals local.player
+					local.preview_active = 0
+					local.preview_pos = NIL
+					local.preview_color = NIL
+				}
 				if (local.deleteheldsince == NIL)
 				{
 					local.deleteheldsince = level.time
@@ -315,7 +324,7 @@ coord_record_thread local.player:
 				if (local.heldsince == NIL)
 				{
 					local.heldsince = level.time
-				} else if (!local.recorded && (level.time - local.heldsince) >= local.holdtime)
+				} else if ((level.time - local.heldsince) >= local.holdtime)
 				{
 					local.pos = local.player.origin
 					local.eye = (local.player gettagposition "eyes bone")
@@ -325,16 +334,29 @@ coord_record_thread local.player:
 					{
 						local.pos = local.hit
 					}
-					println ("COORD: ( " + int(local.pos[0]) + " " + int(local.pos[1]) + " " + int(local.pos[2]) + " )")
-					local.player iprint "Coord Recorded"
-					waitthread create_coord_marker local.player local.pos
-					local.recorded = 1
+					local.preview_pos = local.pos
+					if (local.preview_color == NIL)
+					{
+						local.preview_color = waitthread get_coord_color
+					}
+					local.preview_active = 1
+					waitthread update_preview_marker local.player local.preview_pos local.preview_color
+					waitthread update_preview_box local.player local.preview_pos local.preview_color
 				}
 			}
 		} else
 		{
+			if (local.preview_active && local.preview_pos != NIL)
+			{
+				println ("COORD: ( " + int(local.preview_pos[0]) + " " + int(local.preview_pos[1]) + " " + int(local.preview_pos[2]) + " )")
+				waitthread clear_preview_visuals local.player
+				waitthread create_coord_marker local.player local.preview_pos
+				local.player iprint "Coord Recorded"
+			}
 			local.heldsince = NIL
-			local.recorded = 0
+			local.preview_active = 0
+			local.preview_pos = NIL
+			local.preview_color = NIL
 			local.deleteheldsince = NIL
 			local.deleted = 0
 		}
@@ -592,6 +614,184 @@ create_coord_marker local.player local.pos:
 end
 
 
+update_preview_marker local.player local.pos local.color:
+	if (local.player == NULL || local.pos == NIL)
+	{
+		end
+	}
+
+	if (local.player.mef_preview_marker != NIL && local.player.mef_preview_marker[0] != NIL)
+	{
+		local.player.mef_preview_marker[0] remove
+	}
+
+	local.ent = waitthread global/libmef/ft.scr::spawn_beam (local.pos + ( 0 0 20 )) (local.pos + ( 0 0 200 )) local.color
+	if (local.ent == NIL)
+	{
+		end
+	}
+	local.ent alpha 0.7
+	local.ent alwaysdraw
+	local.ent.targetpos = local.pos
+	local.ent color local.color
+	local.ent.mef_color = local.color
+
+	local.player.mef_preview_marker[0] = local.ent
+end
+
+
+clear_preview_visuals local.player:
+	if (local.player == NULL)
+	{
+		end
+	}
+
+	if (local.player.mef_preview_marker != NIL && local.player.mef_preview_marker[0] != NIL)
+	{
+		local.player.mef_preview_marker[0] remove
+	}
+	local.player.mef_preview_marker = NIL
+
+	if (local.player.mef_preview_boxes != NIL)
+	{
+		for (local.i = 0; local.i < local.player.mef_preview_boxes.size; local.i++)
+		{
+			if (local.player.mef_preview_boxes[local.i] != NIL)
+			{
+				local.player.mef_preview_boxes[local.i] remove
+			}
+		}
+	}
+	local.player.mef_preview_boxes = NIL
+end
+
+
+update_preview_box local.player local.previewpos local.color:
+	if (local.player == NULL || local.previewpos == NIL)
+	{
+		end
+	}
+
+	if (local.player.mef_coordmarkerpos != NIL)
+	{
+		for (local.i = 0; local.i < local.player.mef_coordmarkerpos.size; local.i++)
+		{
+			local.pt = local.player.mef_coordmarkerpos[local.i]
+			if (local.pt != NIL)
+			{
+				if (local.markers == NIL)
+				{
+					local.markers[0] = local.pt
+				} else
+				{
+					local.markers[local.markers.size] = local.pt
+				}
+			}
+		}
+	}
+	if (local.markers == NIL)
+	{
+		local.markers[0] = local.previewpos
+	} else
+	{
+		local.markers[local.markers.size] = local.previewpos
+	}
+
+	if (local.markers.size < 3)
+	{
+		if (local.player.mef_preview_boxes != NIL)
+		{
+			for (local.i = 0; local.i < local.player.mef_preview_boxes.size; local.i++)
+			{
+				if (local.player.mef_preview_boxes[local.i] != NIL)
+				{
+					local.player.mef_preview_boxes[local.i] remove
+				}
+			}
+		}
+		local.player.mef_preview_boxes = NIL
+		end
+	}
+
+	if (local.player.mef_preview_boxes != NIL)
+	{
+		for (local.i = 0; local.i < local.player.mef_preview_boxes.size; local.i++)
+		{
+			if (local.player.mef_preview_boxes[local.i] != NIL)
+			{
+				local.player.mef_preview_boxes[local.i] remove
+			}
+		}
+	}
+
+	local.zmin = local.markers[0][2]
+	local.zmax = local.markers[0][2]
+	for (local.i = 1; local.i < local.markers.size; local.i++)
+	{
+		local.pt = local.markers[local.i]
+		if (local.pt == NIL)
+		{
+			continue
+		}
+		if (local.pt[2] < local.zmin) { local.zmin = local.pt[2] }
+		if (local.pt[2] > local.zmax) { local.zmax = local.pt[2] }
+	}
+	if (local.zmin == local.zmax)
+	{
+		local.zmax = local.zmin + 128
+	}
+	local.zlow = local.zmin + 20
+	local.zhigh = local.zlow + 180
+
+	local.player.mef_preview_boxes = waitthread create_preview_box local.player local.markers local.zmin local.zmax local.color local.zlow local.zhigh
+end
+
+
+create_preview_box local.player local.markers local.zmin local.zmax local.color local.zlow local.zhigh:
+	if (local.player == NULL)
+	{
+		end
+	}
+
+	if (local.markers == NIL || local.markers.size < 3)
+	{
+		end
+	}
+
+	if (local.zlow == NIL || local.zhigh == NIL)
+	{
+		local.zlow = local.zmin + 20
+		local.zhigh = local.zlow + 180
+	}
+	local.count = local.markers.size
+	local.boxes[0] = NIL
+
+	for (local.i = 0; local.i < local.count; local.i++)
+	{
+		local.p1 = local.markers[local.i]
+		if (local.i == (local.count - 1))
+		{
+			local.p2 = local.markers[0]
+		} else
+		{
+			local.p2 = local.markers[local.i + 1]
+		}
+
+		local.b1 = ( local.p1[0] local.p1[1] local.zlow )
+		local.b2 = ( local.p2[0] local.p2[1] local.zlow )
+		local.t1 = ( local.p1[0] local.p1[1] local.zhigh )
+		local.t2 = ( local.p2[0] local.p2[1] local.zhigh )
+
+		local.ent = waitthread global/libmef/ft.scr::spawn_beam local.b1 local.b2 local.color
+		local.boxes[local.boxes.size] = local.ent
+		local.ent = waitthread global/libmef/ft.scr::spawn_beam local.t1 local.t2 local.color
+		local.boxes[local.boxes.size] = local.ent
+		local.ent = waitthread global/libmef/ft.scr::spawn_beam local.b1 local.t1 local.color
+		local.boxes[local.boxes.size] = local.ent
+	}
+end local.boxes
+
+
 find_last_sector_marker_at_aim local.player:
 	if (local.player == NULL || local.player.mef_last_sector_markerpos == NIL)
 	{
@@ -838,12 +1038,14 @@ coord_finalize_sector local.player local.locname:
 
 	println ("SECTOR: " + local.secid + " :: " + local.name + "|" + local.abbr)
 	println ("level.map_sectors[" + local.secid + "] = \"" + local.name + "\"::\"" + local.abbr + "\"")
+	println ("MEFLOC " + level.mef_mapname + " level.map_sectors[" + local.secid + "] = \"" + local.name + "\"::\"" + local.abbr + "\"")
 	if (local.count == 3)
 	{
 		local.p1 = local.player.mef_coordmarkerpos[0]
 		local.p2 = local.player.mef_coordmarkerpos[1]
 		local.p3 = local.player.mef_coordmarkerpos[2]
 		println ("waitthread append_triprism " + int(local.zmin) + " " + int(local.zmax) + " " + int(local.p1[0]) + " " + int(local.p1[1]) + " " + int(local.p2[0]) + " " + int(local.p2[1]) + " " + int(local.p3[0]) + " " + int(local.p3[1]) + " " + local.secid)
+		println ("MEFLOC " + level.mef_mapname + " waitthread append_triprism " + int(local.zmin) + " " + int(local.zmax) + " " + int(local.p1[0]) + " " + int(local.p1[1]) + " " + int(local.p2[0]) + " " + int(local.p2[1]) + " " + int(local.p3[0]) + " " + int(local.p3[1]) + " " + local.secid)
 	} else if (local.count == 4)
 	{
 		local.p1 = local.player.mef_coordmarkerpos[0]
@@ -851,6 +1053,7 @@ coord_finalize_sector local.player local.locname:
 		local.p3 = local.player.mef_coordmarkerpos[2]
 		local.p4 = local.player.mef_coordmarkerpos[3]
 		println ("waitthread append_quadprism " + int(local.zmin) + " " + int(local.zmax) + " " + int(local.p1[0]) + " " + int(local.p1[1]) + " " + int(local.p2[0]) + " " + int(local.p2[1]) + " " + int(local.p3[0]) + " " + int(local.p3[1]) + " " + int(local.p4[0]) + " " + int(local.p4[1]) + " " + local.secid)
+		println ("MEFLOC " + level.mef_mapname + " waitthread append_quadprism " + int(local.zmin) + " " + int(local.zmax) + " " + int(local.p1[0]) + " " + int(local.p1[1]) + " " + int(local.p2[0]) + " " + int(local.p2[1]) + " " + int(local.p3[0]) + " " + int(local.p3[1]) + " " + int(local.p4[0]) + " " + int(local.p4[1]) + " " + local.secid)
 	} else
 	{
 		local.p1 = local.player.mef_coordmarkerpos[0]
@@ -859,6 +1062,7 @@ coord_finalize_sector local.player local.locname:
 			local.p2 = local.player.mef_coordmarkerpos[local.i]
 			local.p3 = local.player.mef_coordmarkerpos[local.i + 1]
 			println ("waitthread append_triprism " + int(local.zmin) + " " + int(local.zmax) + " " + int(local.p1[0]) + " " + int(local.p1[1]) + " " + int(local.p2[0]) + " " + int(local.p2[1]) + " " + int(local.p3[0]) + " " + int(local.p3[1]) + " " + local.secid)
+			println ("MEFLOC " + level.mef_mapname + " waitthread append_triprism " + int(local.zmin) + " " + int(local.zmax) + " " + int(local.p1[0]) + " " + int(local.p1[1]) + " " + int(local.p2[0]) + " " + int(local.p2[1]) + " " + int(local.p3[0]) + " " + int(local.p3[1]) + " " + local.secid)
 		}
 	}
 

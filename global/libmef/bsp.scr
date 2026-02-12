@@ -2013,7 +2013,51 @@ end
 
 init_coord_hud:
 	waitthread global/libmef/hud.scr::register_hud_item 3 global/libmef/bsp.scr::setup_coord_display global/libmef/bsp.scr::update_coord_display
-	thread auto_display_position 0.05
+	waitthread start_loc_autoupdate 0.05
+end
+
+
+setup_loc_display:
+	local.coordx = 10
+	local.coordy = -90
+
+	huddraw_align  self.idx left bottom
+	huddraw_font   self.idx facfont-20
+	huddraw_rect   self.idx local.coordx local.coordy 300 100
+	huddraw_color  self.idx 1.0 1.0 1.0
+	huddraw_alpha  self.idx 1.0
+end
+
+
+update_loc_display:
+	local.player = $player[1]
+	local.loc = waitthread global/libmef/mapdesc.scr::get_player_position local.player.origin
+	if (local.loc == "")
+	{
+		local.loc = "Unknown"
+	}
+	huddraw_string self.idx ("[" + local.loc + "]")
+end
+
+
+init_loc_hud:
+	if (level.mef_loc_hud_init)
+	{
+		end
+	}
+	level.mef_loc_hud_init = 1
+	waitthread global/libmef/hud.scr::register_hud_item 1 global/libmef/bsp.scr::setup_loc_display global/libmef/bsp.scr::update_loc_display
+	waitthread start_loc_autoupdate 0.2
+end
+
+
+start_loc_autoupdate local.delay:
+	if (level.mef_loc_autoupdate)
+	{
+		end
+	}
+	level.mef_loc_autoupdate = 1
+	thread auto_display_position local.delay
 end
 
 

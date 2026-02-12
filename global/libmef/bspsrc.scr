@@ -59,12 +59,22 @@ bsp_setup:
 		}
 	}
 
-	waitthread global/libmef/bsp.scr::init_coord_hud
+	local.locdisplay = getcvar "mef_loc_hud"
+	if (local.locdisplay != "0")
+	{
+		waitthread global/libmef/bsp.scr::init_loc_hud
+	}
+
+	local.locdebug = getcvar "mef_loc_debug"
+	if (local.locdebug == "1")
+	{
+		waitthread global/libmef/bsp.scr::init_coord_hud
+	}
 
 	if (level.map_bsp != NIL)
 	{
 		level.loop_protection = 0
-		waitthread global/libmef/bsp.scr::dump_simple_bsp_tree level.map_bsp "	level.map_bsp"
+		waitthread global/libmef/bsp.scr::dump_simple_bsp_tree level.map_bsp ("MEFLOC " + level.mef_mapname + " level.map_bsp")
 		level.loop_protection = 1
 	}
 
