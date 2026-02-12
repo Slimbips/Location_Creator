@@ -1,0 +1,571 @@
+
+// **********************************************************************
+// Revised Bomb Code Version 1.2.2 (05-14-05)
+// By Mark Follett (Mefy)
+// email: mef123@geocities.com
+// web: www.planetmedalofhonor.com/mefy
+// You are free to modify and redistribute as long as you keep these
+// credits.
+// **********************************************************************
+
+
+new_bomb local.origin local.angles local.team:
+	local.bomb = spawn script_model
+	local.bomb model "items/pulse_explosive.tik"
+	local.bomb.origin = local.origin
+	local.bomb.angles = local.angles
+	local.bomb notsolid
+
+	local.bomb.trigger_name = spawn trigger_use
+	local.bomb.trigger_name.origin = local.origin
+	local.bomb.trigger_name.angles = local.angles
+	local.bomb.trigger_name setsize ( -40 -40 -40 ) ( 40 40 40 )
+	local.bomb.triggerent = local.bomb.trigger_name
+
+	local.bomb.planting_team = local.team
+	local.bomb.defusing_team = waitthread global/libmef/util.scr::get_other_team local.team
+
+	local.bomb.bomb_defuse_time = level.bomb_defuse_time
+	local.bomb.bomb_set_time = level.bomb_set_time
+	local.bomb.bomb_tick_time = level.bomb_tick_time
+	local.bomb.bomb_explosion_radius = level.bomb_explosion_radius
+	local.bomb.bomb_use_distance = level.bomb_use_distance
+	local.bomb.bomb_damage = level.bomb_damage
+	local.bomb.bombusefov = level.bombusefov
+
+	local.bomb.explosion_sound = "grenade_explode"
+	local.bomb.explosion_fx = "fx/fx_flak88_explosion.tik"
+	local.bomb.custom = 1
+end local.bomb
+
+
+bomb_thinker:
+// Steve says planting time = 6 seconds
+// defusing time = 12 second
+// tick time = 36 seconds
+
+	self.bomb_defuse_time = 60 //tenths of a second
+	self.bomb_set_time = 50  //tenths of a second
+	self.bomb_tick_time = 45  //seconds (was 60 seconds, then 30 seconds)
+//	self.wait_after_explode = 2  //seconds time after target is destroyed before the level ends (no longer used, done in code now)
+	self.bomb_explosion_radius = 1054  //quake units
+	self.bomb_use_distance = 128 //quake units
+	self.bomb_damage = 200
+	self.bombusefov = 30
+	
+	self.planting_team = level.planting_team
+	self.defusing_team = level.defusing_team
+	
+	self.triggerent = $(self.trigger_name)
+	
+	waitthread bomb_thread
+end
+
+
+tow_bomb_thinker local.planting_team local.relay:
+	if (level.mef_baseversion == "bt")
+	{
+		local.ticktime = 30
+	} else
+	{
+		local.ticktime = 15
+	}
+
+	level.bomb_defuse_time		= 60		//tenths of a second
+	level.bomb_set_time			= 50		//tenths of a second
+	level.bomb_tick_time		= local.ticktime		//seconds (was 60 seconds, then 30 seconds)
+	level.bomb_explosion_radius	= 1054		//quake units
+	level.bomb_use_distance		= 128		//quake units
+	level.bomb_damage			= 200
+	level.bombusefov			= 30	
+
+	self.bomb_defuse_time = level.bomb_defuse_time
+	self.bomb_set_time = level.bomb_set_time
+	self.bomb_tick_time = level.bomb_tick_time
+	self.bomb_explosion_radius = level.bomb_explosion_radius
+	self.bomb_use_distance = level.bomb_use_distance
+	self.bomb_damage = level.bomb_damage
+	self.bombusefov = level.bombusefov
+	
+	self.primesound = 1
+	level.planter = NULL
+
+	self.planting_team = local.planting_team
+	self.defusing_team = waitthread global/libmef/util.scr::get_other_team local.planting_team
+	
+	self.relay = local.relay
+
+	self.triggerent = $(self.trigger_name)
+	
+	waitthread bomb_thread
+end
+
+
+bomb_thread:
+	self.live = 0
+	self.timeleft = 0.0
+	self.exploded = 0
+
+	if (!self.custom && self.target != NIL && self.target != NULL && self.target != "" && $(self.target) != NULL)
+	{
+		self.target.collisionent = self.target.target
+		self.target notsolid
+	}
+
+	thread bomb_waittill_used
+end
+
+
+bomb_waittill_used:
+	local.trigger = self.triggerent
+
+	while (local.trigger != NULL)
+	{
+		local.trigger waittill trigger
+
+		local.player = parm.other
+	        if (local.trigger != NULL && (waitthread player_can_use_bomb self local.player))
+	        {
+			local.planting = 0
+			if (local.player.dmteam == self.planting_team)
+			{
+				local.presstime = self.bomb_set_time
+				local.planting = 1
+			} else
+			{
+				local.presstime = self.bomb_defuse_time
+			}
+
+			local.counter = 0
+			local.tickIndex = 0
+
+			while (local.trigger != NULL && local.player != NULL && (Isalive local.player) && (waitthread player_can_use_bomb self local.player) && local.player.useheld)
+			{
+				if (local.counter >= local.presstime)
+				{
+					if (local.planting)
+					{
+						// bomb was planted
+						self.live = 1
+						waitthread bomb_set_event self local.player
+					} else
+					{
+						// bomb was defused
+						self.live = 0
+						waitthread bomb_defused_event self local.player
+					}
+					goto complete
+				}
+				
+				if (local.counter == 0)
+				{
+					local.player stopwatch (local.presstime * .1)
+					local.player.mef_pressingbutton = 1
+				}
+
+				if (local.planting && self.primesound && ((local.counter % 10) == 0))
+				{
+					switch (local.tickIndex)
+					{
+						case 0:
+							self playsound bomb_prime1
+							break;
+						case 1:
+							self playsound bomb_prime2
+							break;
+						case 2:
+							self playsound bomb_prime3
+							break;
+						case 3:
+							self playsound bomb_prime4
+							break;
+						case 4:
+							self playsound bomb_prime5
+							break;
+						case 5:
+							self playsound bomb_prime6
+							break;
+					}
+
+					local.tickIndex++
+				}
+
+				wait .1
+				local.counter++
+			}
+
+complete:
+			if (local.counter > 0)
+			{
+				if (local.player != NULL)
+				{
+					local.player stopwatch 0
+					local.player.mef_pressingbutton = 0
+				}
+			}
+		}
+	}
+end
+
+
+player_can_use_bomb local.bomb local.player:
+	if (local.bomb.custom)
+	{
+		local.cansee = waitthread global/libmef/util.scr::player_can_see local.player local.bomb local.bomb.bomb_use_distance
+	} else
+	{
+		local.cansee = local.player cansee local.bomb local.bomb.bombusefov local.bomb.bomb_use_distance
+	}
+	
+	if (local.cansee && ((!local.bomb.live && local.player.dmteam == local.bomb.planting_team) || \
+	    (local.bomb.live && local.player.dmteam == local.bomb.defusing_team)) &&
+	    !local.bomb.exploded && !local.player.mef_spectator)
+	{
+		end 1
+	}
+end 0
+
+
+bomb_set_event local.bomb local.player:
+	level.planter = local.player
+
+	waitthread bomb_message local.bomb "planted" local.player
+
+	if (local.bomb.planting_team == "allies")
+	{
+		local.bomb playsound dfr_objective_o
+	} else
+	{
+		local.bomb playsound den_objective_o
+	}
+
+	local.bomb.planter = local.player
+	if (local.bomb.set_thread != NIL)
+	{
+		waitthread local.bomb.set_thread
+	}
+	level.bomb_set ++
+	level.bombs_planted++
+	thread bomb_countdown local.bomb
+end
+
+
+bomb_defused_event local.bomb local.player:
+	level.planter = NULL
+	
+	waitthread bomb_message local.bomb "defused" local.player
+
+	if (local.bomb.defusing_team == "allies")
+	{
+		local.bomb playsound dfr_diffused_d
+	} else
+	{
+		local.bomb playsound den_diffused_d
+	}
+
+	local.bomb.planter = NIL
+	local.bomb.timeleft = 1.0
+	if (local.bomb.defuse_thread != NIL)
+	{
+		waitthread local.bomb.defuse_thread
+	}
+	level.bomb_set --
+	level.bombs_planted--
+end
+
+
+bomb_message local.bomb local.action local.player:
+	local.name = waitthread global/libmef/util.scr::get_player_name local.player
+	if (local.name != NIL)
+	{
+		local.str = level.mef_team[local.player.dmteam].desc + " player (" + local.name + ") "
+
+		if (level.mef_settings["logevents"])
+		{
+			if (local.action == "planted")
+			{
+				local.logstring = "PLANT"
+			} else
+			{
+				local.logstring = "DEFUSE"
+			}
+			
+			println ("MEF " + local.logstring + " " + local.player.dmteam + " " + (waitthread global/libmef/util.scr::escape_string local.name " " "&"))
+		}
+	} else
+	{
+		if (local.team == "allies")
+		{
+			local.str = "The Allies have "
+		} else
+		{
+			local.str = "The Axis have "
+		}
+	}
+
+	local.str += (local.action + " a Bomb!")
+	
+	if (local.bomb.desc != NIL)
+	{
+		local.str += (" [" + local.bomb.desc + "]")
+	}
+
+	local iprintlnbold_noloc local.str
+end
+
+
+bomb_countdown local.bomb:
+	local.bomb model items/explosive.tik
+	if (local.bomb.custom)
+	{
+		local.bomb notsolid
+	}
+	
+	local.bomb playsound plantbomb
+	local.bomb loopsound bombtick
+
+	local.starttime = level.time
+	local.elapsed = 0
+
+	while (local.elapsed < local.bomb.bomb_tick_time && local.bomb.live && !level.StopBomb)
+	{
+		local.elapsed = level.time - local.starttime
+		local.bomb.timeleft = ((local.bomb.bomb_tick_time - local.elapsed) / local.bomb.bomb_tick_time)
+		
+		if (local.elapsed == (local.bomb.bomb_tick_time - 10))
+		{
+			local.bomb stoploopsound
+			local.bomb loopsound final_countdown
+		}
+		
+		wait .1
+ 	}
+
+	local.bomb stoploopsound
+
+	if (local.bomb.live && !level.StopBomb)
+	{
+		local.bomb.exploded = 1
+		local.bomb.timeleft = 0.0
+		local.bomb thread bomb_explode
+	} else
+	{
+		local.bomb model items/pulse_explosive.tik
+		if (local.bomb.custom)
+		{
+			local.bomb notsolid
+		}
+	}
+end
+
+
+//***********************************************
+// fourth thread... controls the explosion 
+//***********************************************
+bomb_explode:
+	self.trigger_name remove
+
+	thread jitter_large 0
+	
+	if (self.exploder_set != NIL)
+	{
+		exec global/exploder.scr::explode self.exploder_set
+	}
+	
+	if (self.explosion_fx != NIL)
+	{
+		self thread spawn_fx self.explosion_fx
+	}
+	
+	if (self.explosion_sound != NIL)
+	{
+		self playsound self.explosion_sound
+	}
+
+	if (self.custom)
+	{
+		self waitthread blowup_custom_bomb
+	} else
+	{
+		if (self.target != NIL && self.target != NULL && self.target != "" && $(self.target) != NULL)
+		{
+			self.target thread blow_up
+			waitframe
+		}
+	}
+
+	radiusdamage (self.origin + (0 0 128)) self.bomb_damage self.bomb_explosion_radius
+	radiusdamage self.origin self.bomb_damage self.bomb_explosion_radius
+
+	if (self.killarea != NIL)
+	{
+		self.killarea volumedamage 1000
+	}
+
+	self hide
+	self notsolid
+	
+	self.live = 0
+	level.targets_destroyed = level.targets_destroyed + 1
+
+	if (self.explode_thread != NIL)
+	{
+		waitthread self.explode_thread
+	}
+
+	if( self.objCvar != NIL && self.objCvar != NULL )
+	{
+		setcvar self.objCvar ""
+	}
+
+	// we delay the decrementing of	level.bombs_planted so that the script has
+	// time to determin the winner before the timelimit gets checked and hit
+	wait 0.5
+	
+	if (level.bomb_set != NIL && level.bomb_set > 0)
+	{
+		level.bomb_set --
+	}
+	
+	if (level.bombs_planted > 0)
+	{
+		level.bombs_planted--
+	}
+
+	if (self.relay != NIL)
+	{
+		waitthread self.relay self.planter
+	}
+end
+
+
+//----------------------------------
+spawn_fx local.fx:
+	local.temp = spawn script_model model local.fx
+	local.temp.origin = self.origin
+	local.temp anim start
+	local.temp notsolid
+	wait 5
+	local.temp remove
+end
+
+spawn_damaged local.model:
+	local.damaged = spawn script_model model local.model
+	local.damaged.origin = self.origin
+	local.damaged.angles = self.angles
+end local.damaged
+
+//******************************
+// jitter large effect
+// jitter_large [delay]
+//******************************
+jitter_large local.time:
+	if (local.time)
+		wait local.time
+
+	waitexec global/earthquake.scr .35 10 0 0
+	waitexec global/earthquake.scr .23 6 0 0
+	waitexec global/earthquake.scr 1 1 0 0
+	waitexec global/earthquake.scr 1.25 .3 0 1
+end
+
+
+//-----------------------------------------------
+//Blow up a thing
+//-----------------------------------------------
+blow_up:
+
+	if (self.destroyed_model != NIL)
+	{
+		local.damaged = self thread spawn_damaged self.destroyed_model
+	}
+	
+	if( self.target != NIL && self.target != NULL && self.target != "" && $(self.target) != NULL)
+	{
+		self.target thread blow_up
+	}
+	self remove
+
+end
+
+
+//-----------------------------------------------
+//Stop the bomb!
+//-----------------------------------------------
+StopBomb:
+
+	level.StopBomb = 1
+
+end
+
+
+blowup_custom_bomb:
+	if (self.bombtarget != NIL)
+	{
+		self.bombtarget thread blowup_custom_bomb_target
+	}
+end
+
+
+blowup_custom_bomb_target:
+	if (self.bombtargets != NIL)
+	{
+		for (local.i = 0; local.i < self.bombtargets.size; local.i++)
+		{
+			self.bombtargets[local.i] thread blowup_custom_bomb_target
+		}
+	}
+
+	if (self.destroythread != NIL)
+	{
+		self waitthread self.destroythread
+	}
+
+	if (!self.keepmodel && self.replacemodel == NIL && self.collents != NIL)
+	{
+		for (local.i = 0; local.i < self.collents.size; local.i++)
+		{
+			self.collents[local.i] remove
+		}
+	}
+	
+	if (self.replacemodel != NIL)
+	{
+		local.dmgd = spawn script_model
+		local.dmgd model self.replacemodel
+		local.dmgd.origin = self.origin
+		local.dmgd.angles = self.angles
+		if (self.collents != NIL || self.dmodelnotsolid)
+		{
+			local.dmgd notsolid
+		}
+	}
+	
+	if (self.explosionfx != NIL)
+	{
+		thread spawn_custom_fx self.explosionfx
+	}
+	
+	if (self.explosionsound != NIL)
+	{
+		self playsound self.explosionsound
+	}
+	
+	if (!self.keepmodel || self.replacemodel != NIL)
+	{
+		self remove
+	}
+end
+
+
+spawn_custom_fx local.fx:
+	local.temp = spawn script_model model local.fx
+	local.temp.origin = self.origin
+	local.temp anim start
+	local.temp notsolid
+	wait 5
+	if (local.temp != NULL)
+	{
+		local.temp remove
+	}
+end

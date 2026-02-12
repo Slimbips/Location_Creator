@@ -1,0 +1,1588 @@
+/*
+================================================================================
+Respawning Control Library
+for Medal Of Honor
+Version 1.2.1 (05/14/05)
+
+Copyright (c) 2004-2005 Mark Follett
+email: mef123@geocities.com
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is furnished
+to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+================================================================================
+*/
+
+
+respawncontrol_thread:
+	thread global/libmef/spectate.scr::monitor_player_state
+	thread coordbox_cmd_thread
+
+	level.mef_allowjointime = int(getcvar "g_allowjointime")
+
+	if (level.mef_newmap && level.mef_allowjointime < 30)
+	{
+		level.mef_allowjointime = 30
+	}
+
+	level.dmrespawning = 1
+
+	if (level.mef_basegametype == 5)
+	{
+		setcvar "sv_team_spawn_interval" "0"
+	}
+
+	level.mef_pstatecallbacks.joined_server = global/libmef/respawn.scr::player_joined_server
+	level.mef_pstatecallbacks.left_server = global/libmef/respawn.scr::player_left_server
+	level.mef_pstatecallbacks.joined_team = global/libmef/respawn.scr::player_joined_team
+	level.mef_pstatecallbacks.left_team = global/libmef/respawn.scr::player_left_team
+	level.mef_pstatecallbacks.entered_game = global/libmef/respawn.scr::player_entered_game
+	level.mef_pstatecallbacks.spawned = global/libmef/respawn.scr::player_spawned
+	level.mef_pstatecallbacks.died = global/libmef/respawn.scr::player_died
+	level.mef_pstatecallbacks.revived = global/libmef/respawn.scr::player_revived
+	level.mef_pstatecallbacks.update_round = global/libmef/respawn.scr::update_round_state
+
+	level waittill spawn
+	
+	level.dmrespawning = 1
+
+	waitthread global/libmef/util.scr::waittill_roundstart
+
+	if (level.mef_freezemode)
+	{
+		waitthread global/libmef/ft.scr::init_ft_respawnmode
+	}
+
+	local.delay = level.mef_settings["mef_team_spawn_interval"]
+	if (local.delay == NIL || local.delay <= 0)
+	{
+		local.delay = 0
+	}
+	
+	level.mef_allies.respawndelay = local.delay
+	level.mef_axis.respawndelay = local.delay
+
+	level.mef_waverespawndelay = 15
+
+	waitthread start_round
+
+	wait 1.0
+	
+	level.dmrespawning = 1
+end
+
+
+coordbox_cmd_thread:
+	local.lastcmd = ""
+	while (1)
+	{
+		local.cmd = getcvar "mef_coordbox_cmd"
+		if (local.cmd != "" && local.cmd != local.lastcmd)
+		{
+			local.parts = waitthread global/libmef/util.scr::split_string local.cmd " "
+
+			local.halfx = int(local.parts[0])
+			local.halfy = int(local.parts[1])
+			local.height = int(local.parts[2])
+
+			if (local.halfx > 0)
+			{
+				setcvar "mef_coordbox_halfx" local.halfx
+			}
+			if (local.halfy > 0)
+			{
+				setcvar "mef_coordbox_halfy" local.halfy
+			}
+			if (local.height > 0)
+			{
+				setcvar "mef_coordbox_height" local.height
+			}
+
+			local.lastcmd = local.cmd
+		}
+		wait 0.5
+	}
+end
+
+
+add_respawncontrol_settings:
+	waitthread global/libmef/gametypes.scr::new_setting "mef_team_spawn_interval" int 0
+end
+
+
+update_round_state:
+	waitthread update_player_count
+		
+	waitthread check_round_state
+		
+	if (level.mef_nuketeam != NIL)
+	{
+		waitthread nuke_team level.mef_nuketeam
+		level.mef_nuketeam = NIL
+	}
+	
+	waitthread check_team_state level.mef_allies
+	waitthread check_team_state level.mef_axis
+	waitthread check_wave_killed
+		
+	if (!level.mef_gameover)
+	{
+		if (level.mef_checkwinthread != NIL)
+		{
+			local.winner = waitthread level.mef_checkwinthread
+		}
+	
+		if (local.winner != NIL)
+		{
+			if (level.mef_autonuke)
+			{
+				level.mef_nuketeam = waitthread global/libmef/util.scr::get_other_team local.winner
+			}
+		
+			if (!level.mef_devmode)
+			{
+				waitthread global/libmef/util.scr::do_teamwin local.winner
+			} else if (level.mef_elapsedtime > 10)
+			{
+				iprintln ("WINNER IS " + local.winner)
+				level.mef_gameover = 1
+			}
+		}
+	}
+
+	if (level.mef_allies.spawnfrozenbodies)
+	{
+		waitthread global/libmef/ft.scr::create_frozen_bodies "allies"
+	}
+
+	if (level.mef_axis.spawnfrozenbodies)
+	{
+		waitthread global/libmef/ft.scr::create_frozen_bodies "axis"
+	}
+end
+
+
+get_team_respawn_time local.team:
+	if (local.team.nextrespawntime == NIL)
+	{
+		local.team.nextrespawntime = level.time + local.team.respawndelay
+	}
+end local.team.nextrespawntime
+
+
+player_joined_server local.player:
+	if (level.mef_freezemode)
+	{
+		waitthread global/libmef/ft.scr::player_joined_server local.player
+	}
+end
+
+
+player_left_server local.auxdata:
+	if (level.mef_freezemode)
+	{
+		waitthread global/libmef/ft.scr::player_left_server local.auxdata
+	}
+end
+
+
+player_joined_team local.player:
+	// check if the player joined a team
+	if (local.player.dmteam == "allies" || local.player.dmteam == "axis")
+	{
+		if (level.mef_roundstate == "WAITING" || local.player.mef_team.state == "OPEN")
+		{
+			local.player.mef_gstate = "GSTATE_ALIVE"
+		}
+		
+		if (local.player.mef_team.state == "DEAD" || (!local.player.mef_team.respawn && !level.mef_allowjoin))
+		{
+			local.player.mef_gstate = "GSTATE_DEAD"
+		}
+		
+		if (local.player.mef_gstate == "GSTATE_DEAD")
+		{
+			local.player.mef_spectator = 1
+		} else
+		{
+			local.player.mef_gstate = "GSTATE_ALIVE"
+			
+			if (local.player.mef_respawntime != NIL)
+			{
+				if (level.time < local.player.mef_respawntime)
+				{
+					local.player.mef_spectator = 1
+				} else
+				{
+					local.player.mef_respawntime = NIL
+				}
+			}
+		}
+
+		thread wait_for_spawn local.player 15
+	} else
+	{
+		local.player stopwatch 0
+	}
+end
+
+
+wait_for_spawn local.player local.delay:
+	local.team = local.player.dmteam
+
+	local.endtime = level.time + local.delay
+	while (local.player != NULL && local.player.dmteam == local.team && !local.player.mef_enteredgame)
+	{
+		if (level.time >= local.endtime)
+		{
+			local.player spectator
+			break
+		}
+		waitframe
+	}
+end
+
+
+player_left_team local.player:
+	if (level.mef_freezemode)
+	{
+		waitthread global/libmef/ft.scr::player_left_team local.player.mef_auxdata
+	}
+end
+
+
+player_entered_game local.player:
+	if (level.mef_freezemode) 
+	{
+		waitthread global/libmef/ft.scr::player_entered_game local.player
+	}
+
+	if (local.player.mef_coordlog_thread == NIL)
+	{
+		local.player.mef_coordlog_thread = 1
+		thread coord_record_thread local.player
+	}
+end
+
+
+player_spawned local.player:
+end
+
+
+coord_record_thread local.player:
+	local.holdtime = 1.0
+	local.heldsince = NIL
+	local.recorded = 0
+	local.deletehold = 0.5
+	local.deleteheldsince = NIL
+	local.deleted = 0
+	local.dragging = 0
+	local.dragidx = -1
+	local.dragheightmode = 0
+
+	while (local.player != NULL)
+	{
+		if (local.player.useheld)
+		{
+			if (local.player.fireheld)
+			{
+				if (local.deleteheldsince == NIL)
+				{
+					local.deleteheldsince = level.time
+				} else if (!local.deleted && (level.time - local.deleteheldsince) >= local.deletehold)
+				{
+					waitthread delete_coord_marker_at_aim local.player
+					local.deleted = 1
+				}
+			} else
+			{
+				local.deleteheldsince = NIL
+				local.deleted = 0
+				if (local.heldsince == NIL)
+				{
+					local.heldsince = level.time
+				} else if (!local.recorded && (level.time - local.heldsince) >= local.holdtime)
+				{
+					local.pos = local.player.origin
+					local.eye = (local.player gettagposition "eyes bone")
+					local.eyedir = (angles_toforward local.player.viewangles)
+					local.hit = (trace local.eye (local.eye + ( local.eyedir * 10000 )))
+					if (local.hit != NIL)
+					{
+						local.pos = local.hit
+					}
+					println ("COORD: ( " + int(local.pos[0]) + " " + int(local.pos[1]) + " " + int(local.pos[2]) + " )")
+					local.player iprint "Coord Recorded"
+					waitthread create_coord_marker local.player local.pos
+					local.recorded = 1
+				}
+			}
+		} else
+		{
+			local.heldsince = NIL
+			local.recorded = 0
+			local.deleteheldsince = NIL
+			local.deleted = 0
+		}
+
+		if (local.player.fireheld && !local.player.useheld)
+		{
+			if (!local.dragging && local.dragheightmode == 0)
+			{
+				local.dragheightmode = waitthread find_last_sector_horizontal_beam_at_aim local.player
+				if (local.dragheightmode == 0)
+				{
+					local.dragidx = waitthread find_last_sector_marker_at_aim local.player
+					if (local.dragidx != -1)
+					{
+						local.dragging = 1
+					}
+				}
+			}
+			if (local.dragheightmode != 0)
+			{
+				waitthread set_last_sector_box_color local.player (waitthread get_coord_drag_color)
+				waitthread drag_last_sector_height local.player local.dragheightmode
+			} else if (local.dragging)
+			{
+				waitthread drag_last_sector_marker local.player local.dragidx
+			}
+		} else if (local.dragging || local.dragheightmode != 0)
+		{
+			local.dragging = 0
+			local.dragidx = -1
+			local.dragheightmode = 0
+			waitthread restore_last_sector_marker_colors local.player
+			waitthread refresh_last_sector_box local.player
+		}
+
+		local.locname = waitthread get_locname_cvar
+		if (local.locname != "" && local.locname != local.player.mef_lastlocname)
+		{
+			if (local.player.mef_coordmarkerpos != NIL)
+			{
+				local.mcount = local.player.mef_coordmarkerpos.size
+			} else
+			{
+				local.mcount = 0
+			}
+			println ("LOCNAME: " + local.locname + " MARKERS: " + local.mcount)
+			waitthread coord_finalize_sector local.player local.locname
+			local.player.mef_lastlocname = local.locname
+		}
+
+		waitframe
+	}
+end
+
+
+closest_point_on_segment_2d local.a local.b local.p:
+	local.a2d = ( local.a[0] local.a[1] 0 )
+	local.b2d = ( local.b[0] local.b[1] 0 )
+	local.p2d = ( local.p[0] local.p[1] 0 )
+	local.ab = local.b2d - local.a2d
+	local.ap = local.p2d - local.a2d
+	local.ablen2 = vector_dot local.ab local.ab
+	if (local.ablen2 <= 0)
+	{
+		end local.a2d
+	}
+	local.t = (vector_dot local.ap local.ab) / local.ablen2
+	if (local.t < 0) { local.t = 0 }
+	if (local.t > 1) { local.t = 1 }
+	local.closest = local.a2d + (local.ab * local.t)
+end local.closest
+
+
+find_last_sector_horizontal_beam_at_aim local.player:
+	if (local.player == NULL || local.player.mef_last_sector_markerpos == NIL)
+	{
+		end 0
+	}
+
+	local.eye = (local.player gettagposition "eyes bone")
+	local.eyedir = (angles_toforward local.player.viewangles)
+	local.hit = (trace local.eye (local.eye + ( local.eyedir * 10000 )))
+	if (local.hit != NIL)
+	{
+		local.closestmark = 999999
+		for (local.i = 0; local.i < local.player.mef_last_sector_markerpos.size; local.i++)
+		{
+			local.pos = local.player.mef_last_sector_markerpos[local.i]
+			if (local.pos == NIL)
+			{
+				continue
+			}
+			local.dist = vector_length(local.pos - local.hit)
+			if (local.dist < local.closestmark)
+			{
+				local.closestmark = local.dist
+			}
+		}
+		if (local.closestmark <= 96)
+		{
+			end 0
+		}
+	}
+
+	local.zlow = local.player.mef_last_sector_zlow
+	local.zhigh = local.player.mef_last_sector_zhigh
+	if (local.zlow == NIL || local.zhigh == NIL)
+	{
+		local.zmin = local.player.mef_last_sector_zmin
+		if (local.zmin == NIL)
+		{
+			local.zmin = local.player.mef_last_sector_markerpos[0][2]
+		}
+		local.zlow = local.zmin + 20
+		local.zhigh = local.zlow + 180
+	}
+
+	local.bestmode = 0
+	local.bestdist = 999999
+	local.maxdist = 192
+
+	if (abs(local.eyedir[2]) > 0.01)
+	{
+		local.tlow = (local.zlow - local.eye[2]) / local.eyedir[2]
+		if (local.tlow > 0)
+		{
+			local.hitlow = local.eye + (local.eyedir * local.tlow)
+			local.hitlow2d = ( local.hitlow[0] local.hitlow[1] 0 )
+			for (local.i = 0; local.i < local.player.mef_last_sector_markerpos.size; local.i++)
+			{
+				local.p1 = local.player.mef_last_sector_markerpos[local.i]
+				if (local.i == (local.player.mef_last_sector_markerpos.size - 1))
+				{
+					local.p2 = local.player.mef_last_sector_markerpos[0]
+				} else
+				{
+					local.p2 = local.player.mef_last_sector_markerpos[local.i + 1]
+				}
+				local.closest = waitthread closest_point_on_segment_2d local.p1 local.p2 local.hitlow
+				local.dist = vector_length(local.hitlow2d - local.closest)
+				if (local.dist <= local.maxdist && local.dist < local.bestdist)
+				{
+					local.bestdist = local.dist
+					local.bestmode = 1
+				}
+			}
+		}
+
+		local.thigh = (local.zhigh - local.eye[2]) / local.eyedir[2]
+		if (local.thigh > 0)
+		{
+			local.highthit = local.eye + (local.eyedir * local.thigh)
+			local.highthit2d = ( local.highthit[0] local.highthit[1] 0 )
+			for (local.i = 0; local.i < local.player.mef_last_sector_markerpos.size; local.i++)
+			{
+				local.p1 = local.player.mef_last_sector_markerpos[local.i]
+				if (local.i == (local.player.mef_last_sector_markerpos.size - 1))
+				{
+					local.p2 = local.player.mef_last_sector_markerpos[0]
+				} else
+				{
+					local.p2 = local.player.mef_last_sector_markerpos[local.i + 1]
+				}
+				local.closest = waitthread closest_point_on_segment_2d local.p1 local.p2 local.highthit
+				local.dist = vector_length(local.highthit2d - local.closest)
+				if (local.dist <= local.maxdist && local.dist < local.bestdist)
+				{
+					local.bestdist = local.dist
+					local.bestmode = 2
+				}
+			}
+		}
+	}
+end local.bestmode
+
+
+drag_last_sector_height local.player local.mode:
+	if (local.player == NULL || local.player.mef_last_sector_markerpos == NIL)
+	{
+		end
+	}
+
+	local.eye = (local.player gettagposition "eyes bone")
+	local.eyedir = (angles_toforward local.player.viewangles)
+	local.hit = (trace local.eye (local.eye + ( local.eyedir * 10000 )))
+	if (local.hit == NIL)
+	{
+		end
+	}
+
+	local.zlow = local.player.mef_last_sector_zlow
+	local.zhigh = local.player.mef_last_sector_zhigh
+	if (local.zlow == NIL || local.zhigh == NIL)
+	{
+		local.zmin = local.player.mef_last_sector_zmin
+		if (local.zmin == NIL)
+		{
+			local.zmin = local.player.mef_last_sector_markerpos[0][2]
+		}
+		local.zlow = local.zmin + 20
+		local.zhigh = local.zlow + 180
+	}
+
+	local.minsep = 64
+	if (local.mode == 1)
+	{
+		local.zlow = local.hit[2]
+		if (local.zlow > (local.zhigh - local.minsep))
+		{
+			local.zlow = local.zhigh - local.minsep
+		}
+		local.player.mef_last_sector_zlow = local.zlow
+	} else if (local.mode == 2)
+	{
+		local.zhigh = local.hit[2]
+		if (local.zhigh < (local.zlow + local.minsep))
+		{
+			local.zhigh = local.zlow + local.minsep
+		}
+		local.player.mef_last_sector_zhigh = local.zhigh
+	}
+end
+
+
+create_coord_marker local.player local.pos:
+	if (local.player == NULL)
+	{
+		end
+	}
+
+	local.color = waitthread get_coord_color
+	local.ent = waitthread global/libmef/ft.scr::spawn_beam (local.pos + ( 0 0 20 )) (local.pos + ( 0 0 200 )) local.color
+	if (local.ent == NIL)
+	{
+		end
+	}
+	local.ent alpha 0.7
+	local.ent alwaysdraw
+	local.ent.targetpos = local.pos
+	local.ent color local.color
+	local.ent.mef_color = local.color
+
+	local.marker[0] = local.ent
+	if (local.player.mef_coordmarkers == NIL)
+	{
+		local.player.mef_coordmarkers[0] = NIL
+	}
+	local.player.mef_coordmarkers[local.player.mef_coordmarkers.size] = local.marker
+
+	if (local.player.mef_coordmarkerpos == NIL)
+	{
+		local.player.mef_coordmarkerpos[0] = NIL
+	}
+	local.player.mef_coordmarkerpos[local.player.mef_coordmarkerpos.size] = local.pos
+end
+
+
+find_last_sector_marker_at_aim local.player:
+	if (local.player == NULL || local.player.mef_last_sector_markerpos == NIL)
+	{
+		end -1
+	}
+
+	local.eye = (local.player gettagposition "eyes bone")
+	local.eyedir = (angles_toforward local.player.viewangles)
+	local.hit = (trace local.eye (local.eye + ( local.eyedir * 10000 )))
+	if (local.hit == NIL)
+	{
+		end -1
+	}
+
+	local.bestidx = -1
+	local.bestdist = 999999
+	local.maxdist = 96
+
+	for (local.i = 0; local.i < local.player.mef_last_sector_markerpos.size; local.i++)
+	{
+		local.pos = local.player.mef_last_sector_markerpos[local.i]
+		if (local.pos == NIL)
+		{
+			continue
+		}
+		local.dist = vector_length(local.pos - local.hit)
+		if (local.dist <= local.maxdist && local.dist < local.bestdist)
+		{
+			local.bestdist = local.dist
+			local.bestidx = local.i
+		}
+	}
+end local.bestidx
+
+
+drag_last_sector_marker local.player local.idx:
+	if (local.player == NULL || local.player.mef_last_sector_markerpos == NIL)
+	{
+		end
+	}
+	if (local.idx < 0 || local.idx >= local.player.mef_last_sector_markerpos.size)
+	{
+		end
+	}
+
+	local.eye = (local.player gettagposition "eyes bone")
+	local.eyedir = (angles_toforward local.player.viewangles)
+	local.hit = (trace local.eye (local.eye + ( local.eyedir * 10000 )))
+	if (local.hit == NIL)
+	{
+		end
+	}
+
+	local.player.mef_last_sector_markerpos[local.idx] = local.hit
+	if (local.player.mef_last_sector_markers != NIL)
+	{
+		local.marker = local.player.mef_last_sector_markers[local.idx]
+		if (local.marker != NIL)
+		{
+			waitthread update_coord_marker_beam local.marker local.hit 1
+		}
+	}
+end
+
+
+update_coord_marker_beam local.marker local.pos local.highlight:
+	if (local.marker == NIL || local.marker[0] == NIL)
+	{
+		end
+	}
+
+	local.basecolor = local.marker[0].mef_color
+	if (local.basecolor == NIL)
+	{
+		local.basecolor = ( 0.0 1.0 1.0 )
+	}
+	local.drawcolor = local.basecolor
+	if (local.highlight)
+	{
+		local.drawcolor = waitthread get_coord_drag_color
+	}
+
+	local.marker[0] remove
+	local.ent = waitthread global/libmef/ft.scr::spawn_beam (local.pos + ( 0 0 20 )) (local.pos + ( 0 0 200 )) local.drawcolor
+	if (local.ent == NIL)
+	{
+		end
+	}
+	local.ent alpha 0.7
+	local.ent alwaysdraw
+	local.ent.targetpos = local.pos
+	local.ent color local.drawcolor
+	local.ent.mef_color = local.basecolor
+	local.marker[0] = local.ent
+end
+
+
+delete_coord_marker_at_aim local.player:
+	if (local.player == NULL || local.player.mef_coordmarkers == NIL)
+	{
+		end
+	}
+
+	local.eye = (local.player gettagposition "eyes bone")
+	local.eyedir = (angles_toforward local.player.viewangles)
+	local.hit = (trace local.eye (local.eye + ( local.eyedir * 10000 )))
+	if (local.hit == NIL)
+	{
+		end
+	}
+
+	local.bestidx = -1
+	local.bestdist = 999999
+	local.maxdist = 96
+
+	for (local.i = 1; local.i < local.player.mef_coordmarkers.size; local.i++)
+	{
+		local.marker = local.player.mef_coordmarkers[local.i]
+		if (local.marker == NIL || local.marker[0] == NIL)
+		{
+			continue
+		}
+		local.pos = local.marker[0].targetpos
+		if (local.pos == NIL)
+		{
+			continue
+		}
+		local.dist = vector_length(local.pos - local.hit)
+		if (local.dist <= local.maxdist && local.dist < local.bestdist)
+		{
+			local.bestdist = local.dist
+			local.bestidx = local.i
+		}
+	}
+
+	if (local.bestidx == -1)
+	{
+		local.player iprint "No marker found"
+		end
+	}
+
+	local.marker = local.player.mef_coordmarkers[local.bestidx]
+	for (local.i = 0; local.i < local.marker.size; local.i++)
+	{
+		if (local.marker[local.i] != NIL)
+		{
+			local.marker[local.i] remove
+		}
+	}
+
+	local.newlist[0] = NIL
+	for (local.i = 1; local.i < local.player.mef_coordmarkers.size; local.i++)
+	{
+		if (local.i != local.bestidx)
+		{
+			local.newlist[local.newlist.size] = local.player.mef_coordmarkers[local.i]
+		}
+	}
+	local.player.mef_coordmarkers = local.newlist
+	local.player iprint "Marker removed"
+end
+
+
+coord_marker_update local.ent:
+end
+
+
+get_locname_cvar:
+	local.locname = getcvar "g_locname"
+	if (local.locname == "")
+	{
+		local.locname = getcvar "$g_locname"
+	}
+	if (local.locname == "")
+	{
+		local.locname = getcvar "locname"
+	}
+end local.locname
+
+
+coord_finalize_sector local.player local.locname:
+	if (local.player == NULL)
+	{
+		end
+	}
+
+	if (local.player.mef_coordmarkerpos == NIL || local.player.mef_coordmarkerpos.size < 3)
+	{
+		local.player iprint "Need 3+ markers"
+		setcvar "g_locname" ""
+		end
+	}
+
+	local.parts = waitthread global/libmef/util.scr::split_string local.locname "|"
+	local.name = local.parts[0]
+	local.abbr = ""
+	if (local.parts[1] != NIL)
+	{
+		local.abbr = local.parts[1]
+	}
+
+	if (local.name == "")
+	{
+		local.player iprint "Invalid g_locname"
+		end
+	}
+
+	if (level.mef_coord_nextsec == NIL)
+	{
+		level.mef_coord_nextsec = 0
+	}
+
+	local.secid = level.mef_coord_nextsec
+	level.mef_coord_nextsec++
+
+	local.count = local.player.mef_coordmarkerpos.size
+	local.zmin = local.player.mef_coordmarkerpos[0][2]
+	local.zmax = local.player.mef_coordmarkerpos[0][2]
+	local.xmin = local.player.mef_coordmarkerpos[0][0]
+	local.xmax = local.player.mef_coordmarkerpos[0][0]
+	local.ymin = local.player.mef_coordmarkerpos[0][1]
+	local.ymax = local.player.mef_coordmarkerpos[0][1]
+
+	for (local.i = 1; local.i < local.count; local.i++)
+	{
+		local.pt = local.player.mef_coordmarkerpos[local.i]
+		if (local.pt == NIL)
+		{
+			continue
+		}
+		if (local.pt[2] < local.zmin) { local.zmin = local.pt[2] }
+		if (local.pt[2] > local.zmax) { local.zmax = local.pt[2] }
+		if (local.pt[0] < local.xmin) { local.xmin = local.pt[0] }
+		if (local.pt[0] > local.xmax) { local.xmax = local.pt[0] }
+		if (local.pt[1] < local.ymin) { local.ymin = local.pt[1] }
+		if (local.pt[1] > local.ymax) { local.ymax = local.pt[1] }
+	}
+
+	if (local.zmin == local.zmax)
+	{
+		// Default extrusion height ~2m.
+		local.zmax = local.zmin + 128
+	}
+
+	println ("SECTOR: " + local.secid + " :: " + local.name + "|" + local.abbr)
+	println ("level.map_sectors[" + local.secid + "] = \"" + local.name + "\"::\"" + local.abbr + "\"")
+	if (local.count == 3)
+	{
+		local.p1 = local.player.mef_coordmarkerpos[0]
+		local.p2 = local.player.mef_coordmarkerpos[1]
+		local.p3 = local.player.mef_coordmarkerpos[2]
+		println ("waitthread append_triprism " + int(local.zmin) + " " + int(local.zmax) + " " + int(local.p1[0]) + " " + int(local.p1[1]) + " " + int(local.p2[0]) + " " + int(local.p2[1]) + " " + int(local.p3[0]) + " " + int(local.p3[1]) + " " + local.secid)
+	} else if (local.count == 4)
+	{
+		local.p1 = local.player.mef_coordmarkerpos[0]
+		local.p2 = local.player.mef_coordmarkerpos[1]
+		local.p3 = local.player.mef_coordmarkerpos[2]
+		local.p4 = local.player.mef_coordmarkerpos[3]
+		println ("waitthread append_quadprism " + int(local.zmin) + " " + int(local.zmax) + " " + int(local.p1[0]) + " " + int(local.p1[1]) + " " + int(local.p2[0]) + " " + int(local.p2[1]) + " " + int(local.p3[0]) + " " + int(local.p3[1]) + " " + int(local.p4[0]) + " " + int(local.p4[1]) + " " + local.secid)
+	} else
+	{
+		local.p1 = local.player.mef_coordmarkerpos[0]
+		for (local.i = 1; local.i < (local.count - 1); local.i++)
+		{
+			local.p2 = local.player.mef_coordmarkerpos[local.i]
+			local.p3 = local.player.mef_coordmarkerpos[local.i + 1]
+			println ("waitthread append_triprism " + int(local.zmin) + " " + int(local.zmax) + " " + int(local.p1[0]) + " " + int(local.p1[1]) + " " + int(local.p2[0]) + " " + int(local.p2[1]) + " " + int(local.p3[0]) + " " + int(local.p3[1]) + " " + local.secid)
+		}
+	}
+
+	local.color = waitthread get_coord_color
+	local.zlow = local.zmin + 20
+	local.zhigh = local.zlow + 180
+	local.boxes = waitthread create_sector_box local.player local.player.mef_coordmarkerpos local.zmin local.zmax local.color local.zlow local.zhigh
+	local.player.mef_last_sector_boxes = local.boxes
+	local.player.mef_last_sector_color = local.color
+	local.player.mef_last_sector_zmin = local.zmin
+	local.player.mef_last_sector_zmax = local.zmax
+	local.player.mef_last_sector_zlow = local.zlow
+	local.player.mef_last_sector_zhigh = local.zhigh
+	local.player.mef_last_sector_markerpos[0] = NIL
+	for (local.i = 0; local.i < local.count; local.i++)
+	{
+		local.player.mef_last_sector_markerpos[local.player.mef_last_sector_markerpos.size] = local.player.mef_coordmarkerpos[local.i]
+	}
+	if (local.player.mef_coordmarkers != NIL)
+	{
+		local.player.mef_last_sector_markers[0] = NIL
+		local.start = local.player.mef_coordmarkers.size - local.count
+		if (local.start < 0)
+		{
+			local.start = 0
+		}
+		for (local.i = local.start; local.i < local.player.mef_coordmarkers.size; local.i++)
+		{
+			local.player.mef_last_sector_markers[local.player.mef_last_sector_markers.size] = local.player.mef_coordmarkers[local.i]
+		}
+	}
+
+	local.player.mef_coordmarkerpos[0] = NIL
+	local.player.mef_coordmarkerpos = NIL
+	local.player iprint "Sector Logged"
+	setcvar "g_locname" ""
+	waitthread advance_coord_color
+end
+
+
+create_sector_box local.player local.markers local.zmin local.zmax local.color local.zlow local.zhigh:
+	if (local.player == NULL)
+	{
+		end
+	}
+
+	if (local.markers == NIL || local.markers.size < 3)
+	{
+		end
+	}
+
+	if (local.zlow == NIL || local.zhigh == NIL)
+	{
+		local.zlow = local.zmin + 20
+		local.zhigh = local.zlow + 180
+	}
+	local.count = local.markers.size
+	local.boxes[0] = NIL
+
+	for (local.i = 0; local.i < local.count; local.i++)
+	{
+		local.p1 = local.markers[local.i]
+		if (local.i == (local.count - 1))
+		{
+			local.p2 = local.markers[0]
+		} else
+		{
+			local.p2 = local.markers[local.i + 1]
+		}
+
+		local.b1 = ( local.p1[0] local.p1[1] local.zlow )
+		local.b2 = ( local.p2[0] local.p2[1] local.zlow )
+		local.t1 = ( local.p1[0] local.p1[1] local.zhigh )
+		local.t2 = ( local.p2[0] local.p2[1] local.zhigh )
+
+		local.ent = waitthread global/libmef/ft.scr::spawn_beam local.b1 local.b2 local.color
+		local.player.mef_coordboxes[local.player.mef_coordboxes.size] = local.ent
+		local.boxes[local.boxes.size] = local.ent
+		local.ent = waitthread global/libmef/ft.scr::spawn_beam local.t1 local.t2 local.color
+		local.player.mef_coordboxes[local.player.mef_coordboxes.size] = local.ent
+		local.boxes[local.boxes.size] = local.ent
+		local.ent = waitthread global/libmef/ft.scr::spawn_beam local.b1 local.t1 local.color
+		local.player.mef_coordboxes[local.player.mef_coordboxes.size] = local.ent
+		local.boxes[local.boxes.size] = local.ent
+	}
+
+	if (local.player.mef_coordboxes == NIL)
+	{
+		local.player.mef_coordboxes[0] = NIL
+	}
+end local.boxes
+
+
+refresh_last_sector_box local.player:
+	if (local.player == NULL || local.player.mef_last_sector_markerpos == NIL)
+	{
+		end
+	}
+	if (local.player.mef_last_sector_markerpos.size < 3)
+	{
+		end
+	}
+
+	if (local.player.mef_last_sector_boxes != NIL)
+	{
+		for (local.i = 0; local.i < local.player.mef_last_sector_boxes.size; local.i++)
+		{
+			if (local.player.mef_last_sector_boxes[local.i] != NIL)
+			{
+				local.player.mef_last_sector_boxes[local.i] remove
+			}
+		}
+	}
+
+	local.count = local.player.mef_last_sector_markerpos.size
+	local.zmin = local.player.mef_last_sector_markerpos[0][2]
+	local.zmax = local.player.mef_last_sector_markerpos[0][2]
+	for (local.i = 1; local.i < local.count; local.i++)
+	{
+		local.pt = local.player.mef_last_sector_markerpos[local.i]
+		if (local.pt == NIL)
+		{
+			continue
+		}
+		if (local.pt[2] < local.zmin) { local.zmin = local.pt[2] }
+		if (local.pt[2] > local.zmax) { local.zmax = local.pt[2] }
+	}
+	if (local.zmin == local.zmax)
+	{
+		local.zmax = local.zmin + 128
+	}
+
+	local.color = local.player.mef_last_sector_color
+	if (local.color == NIL)
+	{
+		local.color = waitthread get_coord_color
+	}
+	local.zlow = local.player.mef_last_sector_zlow
+	local.zhigh = local.player.mef_last_sector_zhigh
+	local.player.mef_last_sector_boxes = waitthread create_sector_box local.player local.player.mef_last_sector_markerpos local.zmin local.zmax local.color local.zlow local.zhigh
+	local.player.mef_last_sector_zmin = local.zmin
+	local.player.mef_last_sector_zmax = local.zmax
+end
+
+
+set_last_sector_box_color local.player local.color:
+	if (local.player == NULL || local.player.mef_last_sector_boxes == NIL)
+	{
+		end
+	}
+	for (local.i = 0; local.i < local.player.mef_last_sector_boxes.size; local.i++)
+	{
+		local.ent = local.player.mef_last_sector_boxes[local.i]
+		if (local.ent != NIL)
+		{
+			local.ent color local.color
+		}
+	}
+end
+
+
+restore_last_sector_marker_colors local.player:
+	if (local.player == NULL || local.player.mef_last_sector_markers == NIL)
+	{
+		end
+	}
+	for (local.i = 0; local.i < local.player.mef_last_sector_markers.size; local.i++)
+	{
+		local.marker = local.player.mef_last_sector_markers[local.i]
+		if (local.marker != NIL && local.marker[0] != NIL)
+		{
+			local.color = local.marker[0].mef_color
+			if (local.color != NIL)
+			{
+				local.marker[0] color local.color
+			}
+		}
+	}
+end
+
+
+init_coord_colors:
+	level.mef_coord_colors[0] = ( 0.0 1.0 1.0 )
+	level.mef_coord_colors[1] = ( 1.0 0.5 0.0 )
+	level.mef_coord_colors[2] = ( 0.4 1.0 0.4 )
+	level.mef_coord_colors[3] = ( 1.0 0.2 0.6 )
+	level.mef_coord_colors[4] = ( 0.6 0.6 1.0 )
+	level.mef_coord_colors[5] = ( 1.0 1.0 0.2 )
+	level.mef_coord_color_index = 0
+end
+
+
+get_coord_color:
+	if (level.mef_coord_colors == NIL)
+	{
+		waitthread init_coord_colors
+	}
+end level.mef_coord_colors[level.mef_coord_color_index]
+
+
+get_coord_drag_color:
+end ( 1.0 1.0 1.0 )
+
+
+advance_coord_color:
+	if (level.mef_coord_colors == NIL)
+	{
+		waitthread init_coord_colors
+	}
+	level.mef_coord_color_index++
+	if (level.mef_coord_color_index >= level.mef_coord_colors.size)
+	{
+		level.mef_coord_color_index = 0
+	}
+end
+
+
+coordlog_global_thread:
+	while (1)
+	{
+		for (local.i = 1; local.i < ($player.size + 1); local.i++)
+		{
+			local.player = $player[local.i]
+			if (local.player != NIL && local.player != NULL && local.player.mef_coordlog_thread == NIL)
+			{
+				local.player.mef_coordlog_thread = 1
+				thread coord_record_thread local.player
+			}
+		}
+
+		wait 0.5
+	}
+end
+
+
+player_died local.player:
+	if (!local.player.mef_team.respawn)
+	{
+		if (level.mef_roundstate == "ACTIVE")
+		{
+			local.player.mef_gstate = "GSTATE_DEAD"
+			local.player.mef_spectator = 1
+			if (local.player.mef_team.respawnmode == "ft")
+			{
+				waitthread global/libmef/ft.scr::freeze_player local.player
+			}
+		}
+	} else if (local.player.mef_team.respawndelay > 0)
+	{
+		local.player.mef_respawntime = waitthread get_team_respawn_time local.player.mef_team
+		local.player.mef_spectator = 1
+	}
+end
+
+
+player_revived local.player:
+	if (!local.player.mef_team.respawn)
+	{
+		if (local.player.mef_team.respawnmode == "ft")
+		{
+			if (local.player.mef_gstate == "GSTATE_DEAD" && local.player.ft_meltplayer != NIL)
+			{
+				waitthread global/libmef/ft.scr::melt_player local.player
+			}
+		}
+	} else if (local.player.mef_respawntime != NIL && level.time >= local.player.mef_respawntime)
+	{
+		local.player.mef_spectator = 0
+		local.player.mef_respawntime = NIL
+	}
+end
+
+
+update_player_count:
+	level.mef_allies.numplayers = 0
+	level.mef_allies.totplayers = 0
+	level.mef_axis.numplayers = 0
+	level.mef_axis.totplayers = 0
+
+	for (local.i = 0; local.i < level.mef_players.size; local.i++)
+	{
+		local.player = level.mef_players[local.i].player
+
+		if (local.player.dmteam == "allies" || local.player.dmteam == "axis")
+		{
+			if (local.player.mef_gstate == "GSTATE_ALIVE")
+			{
+				local.player.mef_team.numplayers++
+			}
+			
+			local.player.mef_team.totplayers++
+		}
+	}
+end
+
+
+get_winner_rb:
+	if (level.mef_autonuke)
+	{
+		if (level.mef_allies.numplayers > level.mef_axis.numplayers)
+		{
+			local.winner = "allies"
+		} else if (level.mef_axis.numplayers > level.mef_allies.numplayers)
+		{
+			local.winner = "axis"
+		} else
+		{
+			local.winner = "draw"
+		}
+	} else
+	{
+		if (level.mef_allies.dead && level.mef_axis.dead)
+		{
+			local.winner = "draw"
+		} else if (level.mef_axis.dead)
+		{
+			local.winner = "allies"
+		} else if (level.mef_allies.dead)
+		{
+			local.winner = "axis"
+		}
+	}
+end local.winner
+
+
+teamnuke_thread local.secs:
+	iprintlnbold_noloc (local.secs + " Seconds Remaining: Team with less players will be nuked.")
+
+	local.ticker = spawn script_model
+	local.ticker.origin = ( 0 0 0 )
+	local.ticker model "items/pulse_explosive.tik"
+	local.ticker notsolid
+	local.ticker neverdraw
+
+	local.ticker loopsound bombtick
+
+	local.nuketime = level.time + local.secs
+	local.finalticktime = local.nuketime - 10
+
+	while (!level.mef_gameover && (level.time < local.nuketime))
+	{
+		if (!local.finalticking && level.time > local.finalticktime)
+		{
+			local.finalticking = 1
+			local.ticker loopsound final_countdown
+		}
+
+		waitframe
+	}
+
+	local.ticker stoploopsound
+end
+
+
+nuke_team local.team:
+	local.damage = 200
+	local.radius = 52
+
+	if (local.team == "allies")
+	{
+		iprintlnbold_noloc "Allied team nuked."
+	} else if (local.team == "axis")
+	{
+		iprintlnbold_noloc "Axis team nuked."
+	} else
+	{
+		iprintlnbold_noloc "Both teams nuked."
+	}
+
+	thread global/libmef/bomb.scr::jitter_large 0
+
+	for (local.i = 0; local.i < level.mef_players.size; local.i++)
+	{
+		local.player = level.mef_players[local.i].player
+
+		if (local.player != NULL && local.player.mef_pstate == "PSTATE_ALIVE" && (local.player.dmteam == local.team || local.team == "both"))
+		{
+			local.player playsound grenade_explode
+			local.player takedamage
+			radiusdamage local.player.origin local.damage local.radius
+		}
+	}
+end
+
+
+// team can be axis, allies, spectator, or all
+respawn_players local.team:
+	// reactivate the spawn blocks
+	if (!level.mef_lockspawns)
+	{
+		if (local.team == "all")
+		{
+			thread global/libmef/spawn.scr::block_region "allies" 8
+			thread global/libmef/spawn.scr::block_region "axis" 8
+		} else if (local.team == "allies" || local.team == "axis")
+		{
+			thread global/libmef/spawn.scr::block_region local.team 8
+		}
+	}
+
+	for (local.i = 0; local.i < level.mef_players.size; local.i++)
+	{
+		local.player = level.mef_players[local.i].player
+		
+		if (local.player.dmteam == local.team || local.team == "all")
+		{
+			waitthread global/libmef/ft.scr::remove_frozen_body local.player.mef_auxdata
+			local.player.mef_gstate = "GSTATE_ALIVE"
+			local.player.mef_spectator = 0
+			local.player.ft_meltplayer = NIL
+			local.player.ft_spawnfrozenbody = NIL
+			local.player.mef_respawntime = NIL
+		}
+	}
+end
+
+
+check_team_state local.team:
+	if (local.team.nextrespawnmode != NIL)
+	{
+		if (local.team.nextrespawnmode != local.team.respawnmode)
+		{
+			waitthread new_respawnmode local.team local.team.nextrespawnmode
+			local.team.respawnmode = local.team.nextrespawnmode
+		}
+		local.team.nextrespawnmode = NIL
+	}
+		
+	if (local.team.nextwaverespawn != NIL)
+	{
+		local.team.waverespawn = local.team.nextwaverespawn
+		local.team.nextwaverespawn = NIL
+	}
+
+	if (!level.mef_gameover)
+	{
+		if (local.team.respawntime != NIL && level.time >= local.team.respawntime)
+		{
+			local.team.respawnplayers = 1
+		}
+
+		if (local.team.respawnplayers)
+		{
+			waitthread open_team local.team
+			waitthread reset_allowjoin
+			waitthread update_player_count
+			local.team.respawnplayers = 0
+			local.team.respawntime = NIL
+		}
+	}
+
+	local.team.dead = 0
+	local.team.wavekilled = 0
+
+	if (!local.team.respawn && local.team.numplayers == 0 && !local.team.waverespawn)
+	{
+		local.team.dead = 1
+	}
+
+	switch (local.team.state)
+	{
+		case "OPEN":
+		{
+			if (local.team.numplayers > 0)
+			{
+				local.team.state = "ACTIVE"
+			}
+			break
+		}
+		
+		case "ACTIVE":
+		{
+			if (!local.team.respawn && local.team.numplayers == 0)
+			{
+				if (local.team.waverespawn)
+				{
+					local.team.wavekilled = 1
+				}
+
+				local.team.state = "DEAD"
+				if (local.team.respawnmode == "ft")
+				{
+					waitthread global/libmef/ft.scr::team_shatter local.team.name
+				}
+			}
+			break
+		}
+	}
+
+	if (local.team.nextrespawntime != NIL && level.time >= local.team.nextrespawntime)
+	{
+		local.team.nextrespawntime = NIL
+	}
+end
+
+
+open_team local.team:
+	local.team.state = "OPEN"
+
+	if (local.team.respawnmode == "ft")
+	{
+		local.team.spawnfrozenbodies = 1
+	}
+	
+	waitthread respawn_players local.team.name
+end
+
+
+init_respawnmode local.team local.respawnmode local.waverespawn:
+	if (local.respawnmode == "full")
+	{
+		local.team.respawn = 1
+	} else
+	{
+		local.team.respawn = 0
+	}
+	
+	local.team.respawnmode = local.respawnmode
+	local.team.waverespawn = local.waverespawn
+end
+
+
+new_respawnmode local.team local.nextrespawnmode:
+	if (local.nextrespawnmode == "none")
+	{
+		if (local.team.respawnmode == "full")
+		{
+			local.team.respawn = 0
+			waitthread respawn_dead_players local.team.name
+		} else
+		{
+			waitthread global/libmef/ft.scr::team_shatter local.team.name
+		}
+	} else if (local.nextrespawnmode == "ft")
+	{
+		if (local.team.respawnmode == "full")
+		{
+			local.team.respawn = 0
+			waitthread respawn_dead_players local.team.name
+		} else
+		{
+			// none -> ft, no case
+		}
+	} else if (local.nextrespawnmode == "full")
+	{
+		local.team.respawn = 1
+		local.team.respawnplayers = 1
+	}
+end
+
+
+respawn_dead_players local.team:
+	for (local.i = 0; local.i < level.mef_players.size; local.i++)
+	{
+		local.player = level.mef_players[local.i].player
+		
+		if (local.player.dmteam == local.team && local.player.mef_gstate == "GSTATE_ALIVE")
+		{
+			local.player.mef_spectator = 0
+			local.player.mef_respawntime = NIL
+			
+			if (local.player.mef_pstate == "PSTATE_DEAD")
+			{
+				local.player.mef_forcerespawn = 1
+			}
+		}
+	}
+end
+
+
+set_team_respawntime local.team local.secs:
+	local.respawntime = level.time + local.secs
+	if (local.team.respawntime == NIL || local.team.respawntime > local.respawntime)
+	{
+		local.team.respawntime = local.respawntime
+	}
+end
+
+
+check_round_state:
+	switch (level.mef_roundstate)
+	{
+		case "WAITING":
+		{
+			if (level.mef_allies.totplayers > 0 && level.mef_axis.totplayers > 0)
+			{
+				level.mef_roundstate = "ACTIVE"
+				level.mef_roundclosetime = level.time + level.mef_allowjointime
+			}
+			break
+		}
+		
+		case "ACTIVE":
+		{
+			if (level.mef_roundclosetime != NIL && level.time >= level.mef_roundclosetime)
+			{
+				level.mef_allowjoin = 0
+				level.mef_roundclosetime = NIL
+			}
+			
+			if (level.mef_allies.totplayers == 0 || level.mef_axis.totplayers == 0)
+			{
+				level.mef_roundstate = "WAITING"
+				level.mef_allowjoin = 1
+				waitthread respawn_players "all"
+				waitthread update_player_count
+			}
+			break
+		}
+	}
+end
+
+
+reset_allowjoin:
+	level.mef_allowjoin = 1
+	level.mef_roundclosetime = level.time + level.mef_allowjointime
+	waitthread respawn_players "spectator"
+end
+
+
+start_round:
+	level.mef_roundstate = "WAITING"
+	level.mef_allowjoin = 1
+	waitthread open_team level.mef_allies
+	waitthread open_team level.mef_axis
+end
+
+
+check_wave_killed:
+	if (level.mef_allies.wavekilled && level.mef_axis.wavekilled)
+	{
+		level.mef_allies.respawnplayers = 1
+		level.mef_axis.respawnplayers = 1
+	} else if (level.mef_allies.wavekilled || level.mef_axis.wavekilled)
+	{
+		if (level.mef_allies.wavekilled)
+		{
+			local.team = level.mef_allies
+		} else if (level.mef_axis.wavekilled)
+		{
+			local.team = level.mef_axis
+		}
+		
+		if (local.team.otherteam.numplayers == 0)
+		{
+			local.team.respawnplayers = 1
+		} else
+		{
+			thread team_waverespawn_thread local.team level.mef_waverespawndelay
+		}
+
+		local.team.otherteam.respawnplayers = 1
+	}
+end
+
+
+team_waverespawn_thread local.team local.secs:
+	iprintlnbold_noloc (local.team.desc + " team killed. " + local.team.otherteam.desc + " team has " + local.secs + " free seconds to advance!")
+
+	local.endtime = level.time + local.secs
+	
+	while (!level.mef_gameover && local.team.waverespawn && local.team.state == "DEAD")
+	{
+		if (level.time > local.endtime)
+		{
+			local.team.respawnplayers = 1
+			break
+		}
+
+		waitframe
+	}
+end
+
+
+round_thread local.sdmins local.autonuke:
+	local.anukesecs = 20
+	local.sdsecs = local.sdmins * 60
+
+	while (!level.mef_gameover)
+	{
+		local.dmroundlimit = level.dmroundlimit * 60
+		
+		if (level.mef_roundendtime != NIL && level.mef_roundendtime < local.dmroundlimit)
+		{
+			local.endtime = level.mef_roundendtime
+		} else
+		{
+			local.endtime = local.dmroundlimit
+		}
+
+		if (level.mef_elapsedtime >= (local.endtime - 1))
+		{
+			level.mef_timeexpired = 1
+			if (local.autonuke)
+			{
+				level.mef_autonuke = 1
+			}
+			end
+		} else if (local.sdmins > 0 && !level.mef_suddendeath && (level.mef_elapsedtime >= (local.endtime - local.sdsecs)))
+		{
+			level.mef_suddendeath = 1
+			iprintlnbold_noloc (local.sdmins + " Minute Sudden Death: Respawning Disabled.")
+			waitthread disable_respawn
+		} else if (local.sdmins > 0 && !level.mef_suddendeath && !local.announcesd && (level.mef_elapsedtime >= (local.endtime - local.sdsecs - 20)))
+		{
+			local.announcesd = 1
+			iprintlnbold_noloc ("Warning: Respawning ends in 20 seconds.")
+		} else if (local.autonuke && !local.announcenuke && (level.mef_elapsedtime >= (local.endtime - local.anukesecs)))
+		{
+			local.announcenuke = 1
+			thread teamnuke_thread local.anukesecs
+		}
+
+		wait 0.5
+	}
+end
+
+
+disable_respawn:
+	level.mef_respawnmode = "none"
+	level.mef_allies.nextrespawnmode = "none"
+	level.mef_axis.nextrespawnmode = "none"
+	level.mef_allies.nextwaverespawn = 0
+	level.mef_axis.nextwaverespawn = 0
+	level.mef_allowjoin = 0
+	level.mef_roundclosetime = NIL
+end

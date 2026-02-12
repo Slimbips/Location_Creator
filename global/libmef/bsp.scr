@@ -1,0 +1,2069 @@
+/*
+================================================================================
+Mini-BSP Compiler
+for Medal Of Honor
+Version 0.1.0 (01/22/06)
+
+Copyright (c) 2003-2006 Mark Follett
+email: mef123@geocities.com
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is furnished
+to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+================================================================================
+*/
+
+cubes_to_bsp local.cubes:
+	local.bsp = waitthread sort_polylist (waitthread filter_boundary_polys local.cubes[0].polys)
+
+	for (local.i = 1; local.i < local.cubes.size; local.i++)
+	{
+//		println ("ADDING TRILIST #" + local.i)
+		waitthread append_polytope_to_bsp local.cubes[local.i].polys local.bsp
+//		println ("DONE ADD")
+	}
+end local.bsp
+
+
+// TODO : delete bsp structs so they don't eat up all the memory!
+
+auto_make_bsp local.delay local.polys local.maxtries local.testpts:
+	local.goodbspsize = 9999
+	local.goodbspdepth = 9999
+	local.goodpolyssize = 9999
+
+	local.numtries = 0
+	
+	level.loop_protection = 0
+
+	local.bsp = waitthread cubes_to_bsp local.polys
+	level.map_basebsp = local.bsp
+
+	while (1)
+	{
+
+		level.mef_dumpederror = 0
+		local.bsppolys = waitthread get_bsp_polys local.bsp
+		iprintln ("BSPPOLYS SIZE: " + local.bsppolys.size)
+
+		if (local.bsppolys.size < local.goodpolyssize && (!level.mef_dumpederror && level.goodpolyssize != 9999))
+		{
+			local.goodpolys = local.bsppolys
+			local.goodpolyssize = local.goodpolys.size
+			iprintlnbold ("GOOD BSPPOLYS SIZE: " + local.goodpolyssize)
+
+//			waitthread draw_polylist local.goodpolys ( 0.0 1.0 1.0 ) 1 0.1
+
+			waitthread delete_bsp local.bsp
+			local.bsp = waitthread make_bsp local.goodpolys
+		}
+
+		local.bspsize = waitthread get_bsp_size local.bsp
+		local.depth = waitthread get_bsp_depth local.bsp
+/*
+		if (local.testpts != NIL)
+		{
+			if (!(waitthread test_bsp_points local.bsp local.testpts))
+			{
+				println "TEST FAILED!"
+				level.map_bsp = waitthread convert_bsp_to_simplebsp local.bsp
+				break
+			}
+		}
+*/
+		if (local.bspsize < local.goodbspsize)
+		{
+			local.goodbspsize = local.bspsize
+			local.goodbspdepth = local.depth
+			level.map_bsp = waitthread convert_bsp_to_simplebsp local.bsp
+			
+//			waitthread delete_bsp level.map_basebsp
+//			level.map_basebsp = local.bsp
+
+//			waitthread print_simple_bsp_tree level.map_bsp
+//			waitthread dump_simple_bsp_tree level.map_bsp "	level.map_bsp"
+
+			iprintlnbold_noloc ("SIZE: " + local.bspsize + " DEPTH: " + local.depth)
+		} else
+		{
+			iprintln_noloc ("SIZE: " + local.bspsize + " DEPTH: " + local.depth + " GOODSIZE: " + local.goodbspsize + " GOODDEPTH: " + local.goodbspdepth + " GOODPOLYS: " + local.goodpolyssize)
+			break
+		}
+
+		local.numtries++
+		if (local.numtries >= local.maxtries)
+		{
+			break
+		}
+
+		wait local.delay
+	}
+
+	local.sectorset = waitthread new_sectorset local.goodpolys
+/*	
+	for (local.i = 0; local.i < 10; local.i++)
+	{
+		waitthread draw_polygon local.sectorset.sectorlu[11].polys[local.i] ( 0.0 0.5 0.5 ) 1 0.1
+	}
+*/
+
+	thread cycle_sector_display $player[1] local.sectorset
+//	waitthread draw_polylist local.sectorset.sectorlu[11].polys ( 0.0 0.5 0.5 ) 1 0.1
+//	waitthread draw_polylist local.sectorset.sectorlu[0].polys ( 0.5 0.5 0.0 ) 1 0.1
+//	waitthread draw_polylist local.sectorset.sectorlu[9].polys ( 0.5 0.0 0.5 ) 1 0.1
+
+	level.loop_protection = 1
+end
+
+
+make_optimized_bsp local.polys local.tries:
+	local.goodbsp = NIL
+	local.goodsize = 99999
+	
+	level.loop_protection = 1
+
+	for (local.i = 0; local.i < local.tries; local.i++)
+	{
+		local.bsp = waitthread make_bsp local.polys
+		local.bspsize = (waitthread get_bsp_size local.bsp)
+
+		if (local.bspsize < local.goodsize)
+		{
+			local.goodbsp = local.bsp
+			local.goodsize = local.bspsize
+		}
+
+		println ("NUMPOLYS: " + local.polys.size)
+		println ("NUMNODES: " + local.bspsize)
+		println ("DEPTH: " + (waitthread get_bsp_depth local.bsp))
+	}
+
+	level.loop_protection = 0
+
+end local.goodbsp
+
+
+make_bsp local.polylist:
+	local.bsp = waitthread sort_polylist local.polylist 1
+end local.bsp
+
+
+test_bsp_points local.bsp local.pts:
+	local.success = 1
+
+	for (local.i = 0; local.i < local.pts.size; local.i++)
+	{
+		local.sec = waitthread find_position local.pts[local.i].origin local.bsp
+		if (local.sec != local.pts[local.i].sector)
+		{
+			println ("FAILED AT POINT #" + local.i)
+			println ("SHOULD BE SECTOR: " + level.map_sectors[local.pts[local.i].sector][1])
+			println ("BUT RETURNED: " + level.map_sectors[local.sec][1])
+			local.success = 0
+		}
+	}
+end local.success
+
+
+test_point local.point local.planenorm local.planedist:
+	local.dist = (vector_dot local.point local.planenorm) + local.planedist
+
+	if (abs(local.dist) < 0.001)
+	{
+		end 0
+	} else if (local.dist > 0.0)
+	{
+		end 1
+	} else
+	{
+		end -1
+	}
+end
+
+
+ray_plane_int local.pta local.ptb local.planenorm local.planedist:
+	local.num = -((vector_dot local.pta local.planenorm) + local.planedist)
+	local.den = (vector_dot (local.ptb - local.pta) local.planenorm)
+end (local.pta + (local.ptb - local.pta) * (local.num / local.den))
+
+
+get_triangle_plane local.pts:
+	local.norm = vector_normalize (vector_cross (local.pts[1] - local.pts[0]) (local.pts[2] - local.pts[0]))
+	local.dist = -(vector_dot local.pts[0] local.norm)
+end ((local.norm)::(local.dist))
+
+
+reverse_points local.pts:
+	local.newpts[0] = NIL
+	for (local.i = (local.pts.size - 1); local.i >= 0; local.i--)
+	{
+		local.newpts[local.newpts.size] = local.pts[local.i]
+	}
+end local.newpts
+
+
+new_polygon local.pts local.frontsec local.backsec local.planenorm local.planedist local.boundary:
+	local.ent = local createListener
+	local.ent.pts = local.pts
+	local.ent.frontsec = local.frontsec
+	local.ent.backsec = local.backsec
+	local.ent.planenorm = local.planenorm
+	local.ent.planedist = local.planedist
+	local.ent.boundary = local.boundary
+end local.ent
+
+
+copy_polygon local.poly:
+	local.ent = local createListener
+	local.ent.pts = waitthread copy_array local.poly.pts
+	local.ent.frontsec = local.poly.frontsec
+	local.ent.backsec = local.poly.backsec
+	local.ent.planenorm = local.poly.planenorm
+	local.ent.planedist = local.poly.planedist
+end local.ent
+
+
+reverse_polygon local.poly:
+	local.poly.pts = waitthread reverse_points local.poly.pts
+	local.tempsec = local.poly.frontsec
+	local.poly.frontsec = local.poly.backsec
+	local.poly.backsec = local.tempsec
+	local.poly.planenorm = (( 0 0 0 ) - local.poly.planenorm)
+	local.poly.planedist = -local.poly.planedist
+end
+
+
+reverse_polylist local.polylist:
+	for (local.i = 0; local.i < local.polylist.size; local.i++)
+	{
+		waitthread reverse_polygon local.polylist[local.i]
+	}
+end
+
+
+append_arrays local.a1 local.a2:
+	for (local.i = 0; local.i < local.a2.size; local.i++)
+	{
+		local.a1[local.a1.size] = local.a2[local.i]
+	}
+end
+
+
+copy_array local.array:
+	local.result[0] = NIL
+	for (local.i = 0; local.i < local.array.size; local.i++)
+	{
+		local.result[local.result.size] = local.array[local.i]
+	}
+end local.result
+
+
+is_in_array local.array local.item:
+	for (local.i = 0; local.i < local.array.size; local.i++)
+	{
+		if (local.array[local.i] == local.item)
+		{
+			end 1
+		}
+	}
+end 0
+
+
+add_if_unique local.array local.item:
+	if (!(waitthread is_in_array local.array local.item))
+	{
+		local.array[local.array.size] = local.item
+	}
+end
+
+
+new_sector local.id:
+	local.ent = local createListener
+	local.ent.id = local.id
+	local.ent.polys[0] = NIL
+end local.ent
+
+
+new_sectorset local.polylist:
+	local.sectorids[0] = NIL
+
+	// collect all the referenced sector ids
+	for (local.i = 0; local.i < local.polylist.size; local.i++)
+	{
+		waitthread add_if_unique local.sectorids local.polylist[local.i].frontsec
+		waitthread add_if_unique local.sectorids local.polylist[local.i].backsec
+	}
+
+	// create the sectors
+	local.sectors[0] = NIL
+	for (local.i = 0; local.i < local.sectorids.size; local.i++)
+	{
+		local.sectorid = local.sectorids[local.i]
+//		println ("SECTOR " + local.sectorid + " CREATED")
+		local.sectorlu[local.sectorid] = waitthread new_sector local.sectorid
+		local.sectors[local.sectors.size] = local.sectorlu[local.sectorid]
+	}
+
+	// add the polygons to each sector
+	for (local.i = 0; local.i < local.polylist.size; local.i++)
+	{
+		local.poly = local.polylist[local.i]
+
+		local.frontsector = local.sectorlu[local.poly.frontsec]
+		local.backsector = local.sectorlu[local.poly.backsec]
+
+		local.frontsector.polys[local.frontsector.polys.size] = waitthread copy_polygon local.poly
+		if (local.poly.frontsec != local.poly.backsec)
+		{
+			local.revpoly = waitthread copy_polygon local.poly
+			waitthread reverse_polygon local.revpoly
+			local.backsector.polys[local.backsector.polys.size] = local.revpoly
+			
+		}
+	}
+
+	local.ent = local createListener
+	local.ent.sectors = local.sectors
+	local.ent.sectorlu = local.sectorlu
+end local.ent
+
+
+delete_polygon local.poly:
+	local.poly delete
+end
+
+
+delete_polylist local.polylist:
+	for (local.i = 0; local.i < local.polylist.size; local.i++)
+	{
+		local.polylist[local.i] delete
+	}
+end
+
+
+delete_seglist local.segments:
+	for (local.i = 0; local.i < local.segments.size; local.i++)
+	{
+		local.segments[local.i] delete
+	}
+end
+
+
+new_polyset local.frontpoly local.backpoly local.cenpoly:
+	local.ent = local createListener
+	local.ent.frontpoly = local.frontpoly
+	local.ent.backpoly = local.backpoly
+	local.ent.cenpoly = local.cenpoly
+end local.ent
+
+delete_polyset local.polyset:
+	waitthread delete_polylist local.polyset.frontpoly
+	waitthread delete_polylist local.polyset.backpoly
+	waitthread delete_polylist local.polyset.cenpoly
+end
+
+new_segment local.pts:
+	local.ent = local createListener
+	local.ent.pts = local.pts
+end local.ent
+
+
+shift_polygon_points local.poly local.num:
+	local.newpts[0] = NIL
+	
+	for (local.i = (local.poly.pts.size - local.num); local.i < local.poly.pts.size; local.i++)
+	{
+		local.newpts[local.newpts.size] = local.poly.pts[local.i]
+	}
+	
+	for (local.i = 0; local.i < (local.poly.pts.size - local.num); local.i++)
+	{
+		local.newpts[local.newpts.size] = local.poly.pts[local.i]
+	}
+	
+	local.poly.pts = local.newpts
+end
+
+
+test_polygon local.planenorm local.planedist local.poly:
+	for (local.i = 0; local.i < local.poly.pts.size; local.i++)
+	{
+		local.side = waitthread test_point local.poly.pts[local.i] local.planenorm local.planedist
+		if (local.side > 0)
+		{
+			local.validfront = 1
+		} else if (local.side < 0)
+		{
+			local.validback = 1
+		}
+	}
+	
+	if (local.validfront && local.validback)
+	{
+		// crosses
+		end 2
+	} else if (!local.validfront && !local.validback)
+	{
+		// on plane
+		end 0
+	} else if (local.validfront)
+	{
+		// in front
+		end 1
+	} else
+	{
+		// in back
+		end -1
+	}
+end
+
+
+test_polylist local.planenorm local.planedist local.polylist local.idx:
+	local.count[ -1] = 0
+	local.count[0]   = 0
+	local.count[1]   = 0
+	local.count[2]   = 0
+
+	for (local.i = 0; local.i < local.polylist.size; local.i++)
+	{
+		if (local.i == local.idx)
+		{
+			continue
+		}
+		
+		local.side = waitthread test_polygon local.planenorm local.planedist local.polylist[local.i]
+		level.map_testedpolyct++
+		local.count[local.side]++
+
+		if (level.map_testedpolyct > 250)
+		{
+			level.map_testedpolyct = 0
+			waitframe
+		}
+	}
+end local.count
+
+
+split_polygon local.planenorm local.planedist local.poly:
+/*
+	println "SPLITTING POLYGON:"
+	waitthread print_polygon local.poly
+	println ("BY " + local.planedist)
+	println ("ANGLES " + local.planenorm)
+*/
+	local.frontpts[0] = NIL
+	local.backpts[0] = NIL
+	local.intpts[0] = NIL
+/*
+	if (local.planenorm == local.poly.planenorm && local.planedist == local.poly.planedist)
+	{
+		goto finishsplit
+	}
+*/
+	for (local.i = 0; local.i < local.poly.pts.size; local.i++)
+	{
+		local.side = waitthread test_point local.poly.pts[local.i] local.planenorm local.planedist
+		if (local.side != 0)
+		{
+			break
+		}
+	}
+	
+	if (local.i == local.poly.pts.size)
+	{
+		// poly is on the plane
+		goto finishsplit
+	} else
+	{
+		local.dir = -local.side
+		// shift polygon so the point at local.i is at the end
+		waitthread shift_polygon_points local.poly (local.poly.pts.size - local.i - 1)
+	}
+
+	local.lastpt = local.poly.pts[(local.poly.pts.size - 1)]
+	local.lastside = waitthread test_point local.lastpt local.planenorm local.planedist
+
+	for (local.i = 0; local.i < local.poly.pts.size; local.i++)
+	{
+		local.pt = local.poly.pts[local.i]
+		local.side = waitthread test_point local.pt local.planenorm local.planedist
+		
+		if (local.side != 0 && local.lastside != 0 && local.side != local.lastside)
+		{
+			// switched sides
+			local.int = waitthread ray_plane_int local.pt local.lastpt local.planenorm local.planedist
+			local.frontpts[local.frontpts.size] = local.int
+			local.backpts[local.backpts.size] = local.int
+			local.intpts[local.intpts.size] = local.int
+			local.validfront = 1
+			local.validback = 1
+		}
+		
+		if (local.side > 0)
+		{
+			local.frontpts[local.frontpts.size] = local.pt
+			local.validfront = 1
+		} else if (local.side < 0)
+		{
+			local.backpts[local.backpts.size] = local.pt
+			local.validback = 1
+		} else
+		{
+			local.frontpts[local.frontpts.size] = local.pt
+			local.backpts[local.backpts.size] = local.pt
+			local.intpts[local.intpts.size] = local.pt
+		}
+
+		local.lastpt = local.pt
+		local.lastside = local.side
+	}
+	
+	if (local.intpts.size > 1)
+	{
+		local.seg = waitthread new_segment local.intpts
+		if (local.dir < 0)
+		{
+			local.seg.pts = waitthread reverse_points local.seg.pts
+//			println "REVERSING SEGMENT"
+		}
+	}
+	
+finishsplit:
+	
+	local.frontpoly[0] = NIL
+	local.backpoly[0] = NIL
+	local.cenpoly[0] = NIL
+
+	if (local.validfront && local.validback)
+	{
+		if (local.poly.frontpoly != NIL || local.poly.backpoly != NIL)
+		{
+			println "WARNING: ATTEMPTING TO RESPLIT A POLYGON!!!"
+		}
+		local.frontpoly[0] = waitthread new_polygon local.frontpts local.poly.frontsec local.poly.backsec local.poly.planenorm local.poly.planedist local.poly.boundary
+		local.backpoly[0] = waitthread new_polygon local.backpts local.poly.frontsec local.poly.backsec local.poly.planenorm local.poly.planedist local.poly.boundary
+		local.poly.frontpoly = local.frontpoly[0]
+		local.poly.backpoly = local.backpoly[0]
+	} else if (!local.validfront && !local.validback)
+	{
+		local.cenpoly[0] = local.poly
+	} else if (local.validfront)
+	{
+		local.frontpoly[0] = local.poly
+	} else if (local.validback)
+	{
+		local.backpoly[0] = local.poly
+	}
+	/*
+	if (local.poly.split)
+	{
+		println "WARNING: ALREADY SPLIT THIS ONE"
+	} else
+	{
+		local.poly.split = 1
+	}
+*/
+/*
+	if (local.validfront)
+	{
+		local.frontpoly[0] = waitthread new_polygon local.frontpts local.poly.frontsec local.poly.backsec local.poly.planenorm local.poly.planedist local.poly.boundary
+	}
+	
+	if (local.validback)
+	{
+		local.backpoly[0] = waitthread new_polygon local.backpts local.poly.frontsec local.poly.backsec local.poly.planenorm local.poly.planedist local.poly.boundary
+	}
+
+	if (!local.validfront && !local.validback)
+	{
+		local.cenpoly[0] = waitthread new_polygon local.poly.pts local.poly.frontsec local.poly.backsec local.poly.planenorm local.poly.planedist local.poly.boundary
+	}
+*/	
+end ((waitthread new_polyset local.frontpoly local.backpoly local.cenpoly)::(local.seg))
+
+
+split_polylist local.planenorm local.planedist local.polylist:
+	local.frontpoly[0] = NIL
+	local.backpoly[0] = NIL
+	local.cenpoly[0] = NIL
+	local.segments[0] = NIL
+
+	for (local.i = 0; local.i < local.polylist.size; local.i++)
+	{
+		local.result = waitthread split_polygon local.planenorm local.planedist local.polylist[local.i]
+		local.polyset = local.result[1]
+		local.segment = local.result[2]
+		
+		waitthread append_arrays local.frontpoly local.polyset.frontpoly
+		waitthread append_arrays local.backpoly local.polyset.backpoly
+		waitthread append_arrays local.cenpoly local.polyset.cenpoly
+
+		if (local.segment != NIL && local.polyset.frontpoly.size > 0)
+		{
+			local.segments[local.segments.size] = local.segment
+		}
+
+		local.polyset delete
+	}
+end ((waitthread new_polyset local.frontpoly local.backpoly local.cenpoly)::(local.segments))
+
+
+walk_polygon_split_tree local.poly:
+	local.result[0] = NIL
+
+	waitthread noop
+
+	if (local.poly.frontpoly != NIL)
+	{
+		waitthread append_arrays local.result (waitthread walk_polygon_split_tree local.poly.frontpoly)
+		waitthread append_arrays local.result (waitthread walk_polygon_split_tree local.poly.backpoly)
+	} else
+	{
+		local.result[0] = local.poly
+	}
+end local.result
+
+
+walk_polygon_split_tree_full local.poly:
+	local.result[0] = NIL
+
+	waitthread noop
+
+	if (local.poly != NIL)
+	{
+		waitthread append_arrays local.result (waitthread walk_polygon_split_tree_full local.poly.frontpoly)
+		waitthread append_arrays local.result (waitthread walk_polygon_split_tree_full local.poly.backpoly)
+		local.result[local.result.size] = local.poly
+	}
+
+end local.result
+
+
+prune_polygon_tree local.poly:
+	if (local.poly.frontpoly == NIL)
+	{
+		end
+	}
+	
+	waitthread noop
+	waitthread prune_polygon_tree local.poly.frontpoly
+	waitthread prune_polygon_tree local.poly.backpoly
+
+	if (local.poly.frontpoly.frontpoly == NIL && local.poly.backpoly.frontpoly == NIL &&
+	    local.poly.frontpoly.frontsec == local.poly.backpoly.frontsec &&
+	    local.poly.frontpoly.backsec == local.poly.backpoly.backsec)
+	{
+		if (local.poly.planenorm != local.poly.frontpoly.planenorm ||
+		    local.poly.planedist != local.poly.frontpoly.planedist ||
+		    local.poly.planenorm != local.poly.backpoly.planenorm ||
+		    local.poly.planedist != local.poly.backpoly.planedist)
+		{
+			println "WARNING: PRUNING POLYGONS REVERSED TREE"
+		}
+
+		local.poly.frontsec = local.poly.frontpoly.frontsec
+		local.poly.backsec = local.poly.frontpoly.backsec
+		waitthread delete_polygon local.poly.frontpoly
+		waitthread delete_polygon local.poly.backpoly
+		local.poly.frontpoly = NIL
+		local.poly.backpoly = NIL
+/*
+		println "PRUNING POLYGON TREE!!!!!!!!!!!!!!"
+		println ("FRONTSEC: " + level.map_sectors[local.poly.frontsec][1])
+		println ("BACKSEC: " + level.map_sectors[local.poly.backsec][1])
+*/
+	}
+end
+
+
+// assumes the first point of seg2 is the last point of seg1
+append_seg_to_seg local.seg1 local.seg2:
+	for (local.i = 1; local.i < local.seg2.pts.size; local.i++)
+	{
+		local.seg1.pts[local.seg1.pts.size] = local.seg2.pts[local.i]
+	}
+end
+
+
+// assumes the first point of seg2 is the last point of seg1 and
+// last point of seg2 is first point of seg1
+close_seg_with_seg local.seg1 local.seg2:
+	for (local.i = 1; local.i < (local.seg2.pts.size - 1); local.i++)
+	{
+		local.seg1.pts[local.seg1.pts.size] = local.seg2.pts[local.i]
+	}
+end
+
+
+find_next_segment local.segments local.pt:
+	local.goodidx = 0
+
+	for (local.i = 1; local.i < local.segments.size; local.i++)
+	{
+		if (vector_closer local.segments[local.i].pts[0] local.segments[local.goodidx].pts[0] local.pt)
+		{
+			local.goodidx = local.i
+		}
+	}
+
+	local.dist = vector_length (local.segments[local.goodidx].pts[0] - local.pt)
+	if (local.dist > 0.001)
+	{
+		println ("WARNING: SELECTED SEGMENT EXCEEDS ENDPOINT TOLERANCE OF 0.001: " + local.dist)
+	}
+end local.goodidx
+
+
+split_polytope local.planenorm local.planedist local.polylist:
+//	println "POLYTOPE:"
+//	waitthread print_polylist local.polylist
+
+	local.result = waitthread split_polylist local.planenorm local.planedist local.polylist
+	local.polyset = local.result[1]
+	local.seglist = local.result[2]
+	
+//	println "SPLIT POLYTOPE"
+//	waitthread print_polyset local.polyset
+	
+//	println "SEGMENTS:"
+//	waitthread print_seglist local.seglist
+	
+	local.segments = local.seglist
+/*	
+	waitthread draw_seglist local.segments ( 0 0 0 )
+*/	
+	if (local.polyset.frontpoly.size > 0 && local.polyset.backpoly.size > 0)
+	{
+		// stuff on both sides
+		if (local.segments.size == 0)
+		{
+			println "WARNING: SEGMENTS SIZE IS 0 WHEN CROSSING PLANE!!!!!"
+		}
+		
+		local.seg = local.segments[0]
+		local.segments = waitthread pop_array_item local.segments 0
+		local.pt = local.seg.pts[(local.seg.pts.size - 1)]
+		
+		while (local.segments.size > 0)
+		{
+			local.idx = waitthread find_next_segment local.segments local.pt
+			local.nextseg = local.segments[local.idx]
+			local.segments = waitthread pop_array_item local.segments local.idx
+			local.pt = local.nextseg.pts[(local.nextseg.pts.size - 1)]
+			
+			if (local.segments.size > 0)
+			{
+				waitthread append_seg_to_seg local.seg local.nextseg
+			} else
+			{
+				waitthread close_seg_with_seg local.seg local.nextseg
+			}
+		}
+
+		local.dist = vector_length (local.seg.pts[0] - local.nextseg.pts[(local.nextseg.pts.size - 1)])
+		if (local.dist > 0.001)
+		{
+			println ("WARNING: SEGMENT CLOSER EXCEEDS ENDPOINT TOLERANCE OF 0.001: " + local.dist)
+		}
+		
+		local.frontslicer = waitthread new_polygon local.seg.pts local.polyset.frontpoly[0].frontsec local.polyset.frontpoly[0].backsec local.planenorm local.planedist 1
+//		local.backslicer = waitthread new_polygon local.seg.pts local.polyset.frontpoly[0].frontsec local.polyset.frontpoly[0].backsec (( 0 0 0 ) - local.planenorm) -local.planedist 1
+//		local.backslicer.pts = waitthread reverse_points local.backslicer.pts
+/*
+		println "FRONTSLICER:"
+		waitthread print_polygon local.frontslicer
+		println "BACKSLICER:"
+		waitthread print_polygon local.backslicer
+		waitthread draw_polygon local.backslicer ( 1 1 1 ) 1
+*/
+//		local.polyset.frontpoly[local.polyset.frontpoly.size] = local.frontslicer
+//		local.polyset.backpoly[local.polyset.backpoly.size] = local.backslicer
+/*		
+		if (local.polyset.frontpoly.size < 4 || local.polyset.backpoly.size < 4)
+		{
+			println "SPLIT CREATED OPEN POLYTOPES!"
+			local.error = 1
+		}
+*/		
+	} else if (local.polyset.frontpoly.size > 0)
+	{
+		for (local.i = 0; local.i < local.polyset.cenpoly.size; local.i++)
+		{
+			local.polyset.frontpoly[local.polyset.frontpoly.size] = local.polyset.cenpoly[local.i]
+			local.polyset.cenpoly[local.i].boundary = 1
+		}
+
+		if (local.polyset.frontpoly.size < 4)
+		{
+			println "FRONT SPLIT CREATED OPEN POLYTOPE!"
+			local.error = 1
+		}
+	} else if (local.polyset.backpoly.size > 0)
+	{
+		for (local.i = 0; local.i < local.polyset.cenpoly.size; local.i++)
+		{
+			local.polyset.backpoly[local.polyset.backpoly.size] = local.polyset.cenpoly[local.i]
+			local.polyset.cenpoly[local.i].boundary = 1
+		}
+
+		if (local.polyset.backpoly.size < 4)
+		{
+			println "BACK SPLIT CREATED OPEN POLYTOPE!"
+			local.error = 1
+		}
+	}
+
+	if (local.error && !level.mef_dumpederror)
+	{
+		waitthread print_polyset local.polyset
+		waitthread print_seglist local.seglist
+		waitthread draw_seglist local.seglist ( 0 0 0 ) 0.01
+		waitthread draw_polyset local.polyset 1 0.01
+		level.mef_dumpederror = 1
+	}
+
+//	waitthread draw_polyset local.polyset
+
+	waitthread delete_seglist local.seglist
+	
+end ((local.polyset)::(local.frontslicer))
+
+
+test_split local.polylist local.splitidx:
+	local.splitter = local.polylist[local.splitidx]
+	local.stats = waitthread test_polylist local.splitter.planenorm local.splitter.planedist local.polylist local.splitidx
+
+	local.totalfront = local.stats[1] + local.stats[2]
+	local.totalback = local.stats[ -1] + local.stats[2]
+	local.totalpolys = local.totalfront + local.totalback
+
+	if (local.totalpolys == 0)
+	{
+		end 0
+	}
+
+	local.balancefac = 0.0
+	local.splitfac = 20.0
+	local.coincfac = -10.0
+
+	local.balance = (abs(local.stats[1] - local.stats[ -1]) * local.balancefac) + (local.stats[2] * local.splitfac) + (local.stats[0] * local.coincfac)
+end local.balance
+
+
+find_good_splitter local.polylist local.tries:
+	local.goodbalance = 9999
+	for (local.i = 0; local.i < local.tries; local.i++)
+	{
+		local.splitidx = randomint(local.polylist.size)
+		local.balance = waitthread test_split local.polylist local.splitidx
+
+		if (local.balance < local.goodbalance)
+		{
+			local.goodsplitter = local.splitidx
+			local.goodbalance = local.balance
+		}
+//		iprintln_noloc (local.balance)
+	}
+//	iprintlnbold_noloc (local.goodbalance)
+end local.goodsplitter
+
+
+find_best_splitter local.polylist:
+	local.goodbalance = 9999
+	for (local.i = 0; local.i < local.polylist.size; local.i++)
+	{
+		local.splitidx = local.i
+		local.balance = waitthread test_split local.polylist local.splitidx
+
+		if (local.balance < local.goodbalance)
+		{
+			local.goodsplitter = local.splitidx
+			local.goodbalance = local.balance
+		}
+//		iprintln_noloc (local.balance)
+	}
+//	iprintlnbold_noloc (local.goodbalance)
+end local.goodsplitter
+
+
+new_bsp_node local.planenorm local.planedist local.frontid local.backid local.frontsec local.backsec:
+	local.ent = spawn Listener
+	local.ent.planenorm = local.planenorm
+	local.ent.planedist = local.planedist
+	local.ent.frontid = local.frontid
+	local.ent.backid = local.backid
+	local.ent.frontsec = local.frontsec
+	local.ent.backsec = local.backsec
+end local.ent
+
+
+sort_polylist local.polylist local.optimize:
+	if (local.polylist.size == 0)
+	{
+		end NIL
+	}
+
+	if (local.optimize)
+	{
+		local.splitidx = waitthread find_best_splitter local.polylist
+//		local.splitidx = waitthread find_good_splitter local.polylist 5
+	} else
+	{
+//		local.splitidx = 0
+		local.splitidx = randomint(local.polylist.size)
+	}
+
+	local.splitter = local.polylist[local.splitidx]
+	local.newpolylist = waitthread pop_array_item local.polylist local.splitidx
+
+//	println "SPLITTER:"
+//	waitthread print_polygon local.splitter
+
+	if (local.splitter.boundary)
+	{
+//		println "SPLITTING WITH A BOUNDARY WTF!!!!!!!!!!!"
+	}
+
+	local.polyset = (waitthread split_polylist local.splitter.planenorm local.splitter.planedist local.newpolylist)[1]
+
+	local.frontid = waitthread sort_polylist local.polyset.frontpoly local.optimize
+	local.backid  = waitthread sort_polylist local.polyset.backpoly local.optimize
+
+	if (local.splitter.frontsec == local.splitter.backsec && local.frontid == NIL && local.backid == NIL)
+	{
+		println ("MAKING AN EXTRA NODE: " + level.map_sectors[local.splitter.frontsec][1])
+		local.bsp = NIL
+	} else
+	{
+		local.bsp = waitthread new_bsp_node local.splitter.planenorm local.splitter.planedist local.frontid local.backid local.splitter.frontsec local.splitter.backsec
+		
+		local.bsp.id = level.map_nextbspid
+		level.map_nextbspid++
+	}
+	
+	if (local.bsp != NIL && local.bsp.frontid == local.bsp.backid && local.bsp.frontid != NIL)
+	{
+		println "OOPS AT sort_polylist"
+	}
+	
+end local.bsp
+
+
+filter_boundary_polys local.polylist:
+	local.newlist[0] = NIL
+	for (local.i = 0; local.i < local.polylist.size; local.i++)
+	{
+		if (!local.polylist[local.i].boundary)
+		{
+			local.newlist[local.newlist.size] = local.polylist[local.i]
+		}
+	}
+//	println ("FILTERING " + (local.polylist.size - local.newlist.size) + "POLYS")
+end local.newlist
+
+
+// returns a list of polygons
+// local.polylist is the polytope that defines the bsp node we are at
+get_bspnode_polys local.polylist local.bsp local.sectorid:
+	local.result[0] = NIL
+
+	if (local.bsp == NIL)
+	{
+		// at leaf node
+		// set the sector ids of all polys in local.polylist to this bsp node's sectorid
+		for (local.i = 0; local.i < local.polylist.size; local.i++)
+		{
+			local.polylist[local.i].frontsec = local.sectorid
+		}
+	} else
+	{
+		// at branch node
+		// define splitter poly for this bsp node's plane by splitting the given polytope by the plane
+		// define local.frontpolys and local.backpolys cut by splitter
+		local.splitpolyresult = waitthread split_polytope local.bsp.planenorm local.bsp.planedist local.polylist
+		local.polyset = local.splitpolyresult[1]
+		local.frontslicer = local.splitpolyresult[2]
+
+		// is frontslicer always defined? what if it isn't?
+		if (local.frontslicer == NIL)
+		{
+			println "ERROR IN GETBSPNODEPOLYS: FRONTSLICER IS NIL"
+			if (local.polyset.frontpoly.size > 0)
+			{
+				waitthread draw_polylist local.polylist ( 1.0 0.0 1.0 ) 1 0.1
+				waitthread print_polylist local.polylist
+				println local.bsp.planenorm
+				println local.bsp.planedist
+				local.result = waitthread get_bspnode_polys local.polyset.frontpoly local.bsp.frontid local.bsp.frontsec
+				println "RESULT IS IN FRONT OF PLANE"
+			} else if (local.polyset.backpoly.size > 0)
+			{
+				local.result = waitthread get_bspnode_polys local.polyset.backpoly local.bsp.backid local.bsp.backsec
+				println "RESULT IS IN BACK OF PLANE"
+			} else
+			{
+				println "NO POLYS?!?!!?"
+			}
+			end local.result
+		}
+
+		// add splitter's base polygon to local.frontpolys
+		local.polyset.frontpoly[local.polyset.frontpoly.size] = local.frontslicer
+		
+		// recurse down the front side
+		local.result = waitthread get_bspnode_polys local.polyset.frontpoly local.bsp.frontid local.bsp.frontsec
+
+		// reverse the splitter's polygons
+		waitthread prune_polygon_tree local.frontslicer
+		local.slicerparts = waitthread walk_polygon_split_tree_full local.frontslicer
+		waitthread reverse_polylist local.slicerparts
+		local.slicerparts = waitthread walk_polygon_split_tree local.frontslicer
+
+		// add the splitter's polygons to local.backpolys
+		waitthread append_arrays local.polyset.backpoly local.slicerparts
+
+		// recurse down the back side
+		waitthread append_arrays local.result (waitthread get_bspnode_polys local.polyset.backpoly local.bsp.backid local.bsp.backsec)
+
+		waitthread prune_polygon_tree local.frontslicer
+		local.slicerparts = waitthread walk_polygon_split_tree local.frontslicer
+
+		// now add the splitter's polygons to the list (remove those w/ the same front and back sectors)
+		for (local.i = 0; local.i < local.slicerparts.size; local.i++)
+		{
+			local.poly = local.slicerparts[local.i]
+			if (local.poly.frontsec != local.poly.backsec)
+			{
+				local.result[local.result.size] = waitthread copy_polygon local.poly
+			}
+		}
+	}
+end local.result
+
+
+get_bsp_polys local.bsp:
+end (waitthread get_bspnode_polys (waitthread get_world_cube_planes) local.bsp level.map_baseid)
+
+
+
+
+add_polytope_to_bsp local.polylist local.bsp:
+//	println "ENTERING ADD POLYTOPE"
+
+	if (local.polylist.size == 0)
+	{
+		end -1
+	}
+
+	local.result = waitthread split_polytope local.bsp.planenorm local.bsp.planedist local.polylist
+	local.polyset = local.result[1]
+	local.frontslicer = local.result[2]
+	if (local.frontslicer != NIL)
+	{
+		local.backslicer = waitthread new_polygon local.frontslicer.pts local.frontslicer.frontsec local.frontslicer.backsec (( 0 0 0 ) - local.frontslicer.planenorm) -local.frontslicer.planedist 1
+		local.backslicer.pts = waitthread reverse_points local.backslicer.pts
+		local.polyset.frontpoly[local.polyset.frontpoly.size] = local.frontslicer
+		local.polyset.backpoly[local.polyset.backpoly.size] = local.backslicer
+	}
+
+	if (local.bsp.frontid == NIL)
+	{
+//		println ("AT LEAF NODE -- FRONT -- " + level.map_sectors[local.bsp.frontsec][1])
+		// leaf
+		if (local.polyset.frontpoly.size > 0)
+		{
+			if (local.polyset.frontpoly[0].frontsec != local.bsp.frontsec)
+			{
+//				println "ADDING POLYSET TO FRONT NODE"
+				waitthread set_polylist_backsec local.polyset.frontpoly local.bsp.frontsec
+				local.newlist = waitthread filter_boundary_polys local.polyset.frontpoly
+				if (local.newlist.size > 0)
+				{
+					local.bsp.frontid = waitthread sort_polylist local.newlist
+				} else
+				{
+					println "FRONT LEAF HAS BEEN ENVELOPED"
+					local.bsp.frontsec = local.polyset.frontpoly[0].frontsec
+				}
+			} else
+			{
+				println ("DUPLICATE FRONT REGION: " + level.map_sectors[local.bsp.frontsec][1])
+			}
+		}
+	} else
+	{
+//		println "AT BRANCH -- FRONT"
+		// branch
+		local.mergesec = waitthread add_polytope_to_bsp local.polyset.frontpoly local.bsp.frontid
+		if (local.mergesec != -1)
+		{
+			println ("MERGING EXTRA NODE: " + level.map_sectors[local.mergesec][1])
+			local.bsp.frontid remove
+			local.bsp.frontid = NIL
+			local.bsp.frontsec = local.mergesec
+		}
+	}
+
+	if (local.bsp.backid == NIL)
+	{
+//		println ("AT LEAF NODE -- BACK -- " + level.map_sectors[local.bsp.backsec][1])
+		if (local.polyset.backpoly.size > 0)
+		{
+			if (local.polyset.backpoly[0].frontsec != local.bsp.backsec)
+			{
+//				println "ADDING POLYSET TO BACK NODE"
+				waitthread set_polylist_backsec local.polyset.backpoly local.bsp.backsec
+				local.newlist = waitthread filter_boundary_polys local.polyset.backpoly
+				if (local.newlist.size > 0)
+				{
+					local.bsp.backid = waitthread sort_polylist local.newlist
+				} else
+				{
+					println "BACK LEAF HAS BEEN ENVELOPED"
+					local.bsp.backsec = local.polyset.backpoly[0].frontsec
+				}
+			} else
+			{
+				println ("DUPLICATE BACK REGION: " + level.map_sectors[local.bsp.backsec][1])
+			}
+		}
+	} else
+	{
+//		println "AT BRANCH -- BACK"
+		local.mergesec = waitthread add_polytope_to_bsp local.polyset.backpoly local.bsp.backid
+		if (local.mergesec != -1)
+		{
+			println ("MERGING EXTRA NODE: " + level.map_sectors[local.mergesec][1])
+			local.bsp.backid remove
+			local.bsp.backid = NIL
+			local.bsp.backsec = local.mergesec
+		}
+	}
+
+	if (local.bsp.frontsec == local.bsp.backsec && local.bsp.frontid == NIL && local.bsp.backid == NIL)
+	{
+		println ("EXTRA NODE: " + level.map_sectors[local.bsp.frontsec][1])
+		end local.bsp.frontsec
+	}
+
+//	if (local.bsp.frontid == local.bsp.backid)
+//	{
+//		println "OOPS!"
+//	}
+
+//	println "LEAVING ADD POLYLIST"
+end -1
+
+
+append_polytope_to_bsp local.polylist local.bsp:
+	waitthread add_polytope_to_bsp local.polylist local.bsp
+end
+
+
+set_polylist_backsec local.polylist local.backsec:
+	for (local.i = 0; local.i < local.polylist.size; local.i++)
+	{
+		local.polylist[local.i].backsec = local.backsec
+	}
+end
+
+
+pop_array_item local.array local.idx:
+	local.result[0] = NIL
+	local.j = 0
+	for (local.i = 0; local.i < local.array.size; local.i++)
+	{
+		if (local.i != local.idx)
+		{
+			local.result[local.j] = local.array[local.i]
+			local.j++
+		}
+	}
+end local.result
+
+
+convert_bsp_to_simplebsp local.bsp:
+	local.simplebsp[0] = NIL
+	waitthread convert_bspnode_to_simplebspnode local.bsp local.simplebsp
+end local.simplebsp
+
+
+convert_bspnode_to_simplebspnode local.cnode local.simplebsp:
+	if (local.cnode == NIL)
+	{
+		end 0
+	}
+
+	waitthread noop
+//	waitthread print_bsp_tree_node local.cnode
+
+	local.frontid = waitthread convert_bspnode_to_simplebspnode local.cnode.frontid local.simplebsp
+	local.backid  = waitthread convert_bspnode_to_simplebspnode local.cnode.backid  local.simplebsp
+
+	local.i = (waitthread get_last_simplebsp_id local.simplebsp) + 1
+
+	waitthread set_simplebsp_node local.simplebsp local.i (waitthread format_float local.cnode.planenorm[0]) (waitthread format_float local.cnode.planenorm[1]) (waitthread format_float local.cnode.planenorm[2]) (waitthread format_float -local.cnode.planedist) local.frontid local.backid local.cnode.frontsec local.cnode.backsec
+end local.i
+
+
+new_simplebsp_chunk:
+	local.chunk = spawn Listener
+	local.chunk.pa[0] = NIL
+	local.chunk.pb[0] = NIL
+	local.chunk.pc[0] = NIL
+	local.chunk.pd[0] = NIL
+	local.chunk.frontid[0] = NIL
+	local.chunk.backid[0] = NIL
+	local.chunk.frontsec[0] = NIL
+	local.chunk.backsec[0] = NIL
+end local.chunk
+
+
+get_last_simplebsp_id local.simplebsp:
+	if (local.simplebsp.size == 0)
+	{
+		end 0
+	} else
+	{
+		end ((level.map_chunksize * (local.simplebsp.size - 1)) + local.simplebsp[(local.simplebsp.size - 1)].pd.size)
+	}
+end
+
+
+get_last_na_id local.simplebsp:
+	local.result = 0
+	for (local.i = 0; local.i < local.simplebsp.size; local.i++)
+	{
+		local.result += local.simplebsp[local.i].pa.size
+	}
+end local.result
+
+
+get_chunk_for_id local.id:
+	local.chunknum = 0
+	
+	while (local.id > level.map_chunksize)
+	{
+		local.id = local.id - level.map_chunksize
+		local.chunknum++
+	}
+end (local.id::local.chunknum)
+
+// ord = 0 - x, 1 - y, 2 - z, 3 - nonaligned index into array ( idx +3 )
+
+set_simplebsp_node local.simplebsp local.id local.pa local.pb local.pc local.pd local.frontid local.backid local.frontsec local.backsec:
+	local.chunk = waitthread get_chunk_for_id local.id
+	local.chunkid = local.chunk[1]
+	local.chunknum = local.chunk[2]
+	
+	if (local.simplebsp[local.chunknum] == NIL)
+	{
+		local.simplebsp[local.chunknum] = waitthread new_simplebsp_chunk
+	}
+
+	if (abs(local.pa) == 1 && local.pb == 0 && local.pc == 0)
+	{
+		local.ord = 0
+		if (local.pa == -1)
+		{
+			local.reversed = 1
+		}
+	} else if (local.pa == 0 && abs(local.pb) == 1 && local.pc == 0)
+	{
+		local.ord = 1
+		if (local.pb == -1)
+		{
+			local.reversed = 1
+		}
+	} else if (local.pa == 0 && local.pb == 0 && abs(local.pc) == 1)
+	{
+		local.ord = 2
+		if (local.pc == -1)
+		{
+			local.reversed = 1
+		}
+	} else
+	{
+		// non axis-aligned
+		// count negatives and see if it's good to flip
+	}
+	
+	if (local.reversed)
+	{
+		local.pa = -local.pa
+		local.pb = -local.pb
+		local.pc = -local.pc
+		local.pd = -local.pd
+		local.temp = local.frontid
+		local.frontid = local.backid
+		local.backid = local.temp
+		local.temp = local.frontsec
+		local.frontsec = local.backsec
+		local.backsec = local.temp
+	}
+
+	local.bsp = local.simplebsp[local.chunknum]
+
+	if (local.ord == NIL)
+	{
+		local.naid = (waitthread get_last_na_id local.simplebsp) + 1
+		local.nachunk = waitthread get_chunk_for_id local.naid
+		local.nachunkid = local.nachunk[1]
+		local.nachunknum = local.nachunk[2]
+		
+		local.nabsp = local.simplebsp[local.nachunknum]
+		local.nabsp.pa[local.nachunkid] = local.pa
+		local.nabsp.pb[local.nachunkid] = local.pb
+		local.nabsp.pc[local.nachunkid] = local.pc
+		
+		local.bsp.ord[local.chunkid] = (local.naid + 6)
+	} else
+	{
+		if (local.pd < 0)
+		{
+			local.pd = -local.pd
+			local.ord += 3
+		}
+		local.bsp.ord[local.chunkid] = local.ord
+	}
+
+	local.bsp.pd[local.chunkid] = local.pd
+	local.bsp.frontid[local.chunkid] = local.frontid
+	local.bsp.backid[local.chunkid] = local.backid
+	local.bsp.frontsec[local.chunkid] = local.frontsec
+	local.bsp.backsec[local.chunkid] = local.backsec
+end
+
+
+format_float local.num:
+	if (abs(local.num - float(int(local.num))) < 0.001)
+	{
+		end (int(local.num))
+	} else
+	{
+		end local.num
+	}
+end
+
+
+find_position local.point local.bsp:
+	local.cnode = local.bsp
+
+	while (1)
+	{
+		local.side = waitthread test_point local.point local.cnode.planenorm local.cnode.planedist
+		if (local.side != -1)
+		{
+			if (local.cnode.frontid == NIL)
+			{
+				end local.cnode.frontsec
+			} else
+			{
+				local.cnode = local.cnode.frontid
+			}
+		} else
+		{
+			if (local.cnode.backid == NIL)
+			{
+				end local.cnode.backsec
+			} else
+			{
+				local.cnode = local.cnode.backid
+			}
+		}
+	}
+end
+
+
+get_node_pos_desc local.point local.simplebsp:
+	if (local.simplebsp == NIL || local.simplebsp.size == 0)
+	{
+		end ""
+	}
+	local.i = waitthread get_last_simplebsp_id local.simplebsp
+	if (local.i <= 0)
+	{
+		end ""
+	}
+	
+	while (1)
+	{
+		local.chunk = waitthread get_chunk_for_id local.i
+		local.chunkid = local.chunk[1]
+		local.chunknum = local.chunk[2]
+
+		local.bsp = local.simplebsp[local.chunknum]
+		local.i = local.chunkid
+		
+		local.ord = local.bsp.ord[local.i]
+		local.pd = local.bsp.pd[local.i]
+
+		if (local.ord < 6)
+		{
+			if (local.ord > 2)
+			{
+				local.pd = -local.pd
+				local.ord = local.ord - 3
+			}
+
+			if (local.point[local.ord] > local.pd)
+			{
+				local.front = 1
+			} else
+			{
+				local.front = 0
+			}
+		} else
+		{
+			local.nachunk = waitthread get_chunk_for_id (local.ord - 6)
+			local.nachunkid = local.nachunk[1]
+			local.nachunknum = local.nachunk[2]
+			local.nabsp = local.simplebsp[local.nachunknum]
+
+			if ((vector_dot local.point ( local.nabsp.pa[local.nachunkid] local.nabsp.pb[local.nachunkid] local.nabsp.pc[local.nachunkid] )) >= local.pd)
+			{
+				local.front = 1
+			} else
+			{
+				local.front = 0
+			}
+		}
+
+		if (local.front == 1)
+		{
+			if (local.bsp.frontid[local.i] == 0)
+			{
+				break
+			} else
+			{
+				local.i = local.bsp.frontid[local.i]
+			}
+		} else
+		{
+			if (local.bsp.backid[local.i] == 0)
+			{
+				break
+			} else
+			{
+				local.i = local.bsp.backid[local.i]
+			}
+		}
+	}
+
+	local.id = ((local.chunknum * level.map_chunksize) + local.i)
+	local.str = "(" + local.id + ")" + (waitthread output_bspnode_desc local.simplebsp local.id)
+end local.str
+
+
+
+get_bsp_depth local.bsp local.depth:
+	if (local.depth == NIL)
+	{
+		local.depth = 0
+	}
+
+	if (local.bsp == NIL)
+	{
+		end local.depth
+	}
+
+	waitthread noop
+//	waitthread print_bsp_tree_node local.bsp
+	
+	if (local.bsp.visited == 1)
+	{
+		println "already visited!"
+	}
+
+	local.bsp.visited = 1
+
+	local.dpfront = waitthread get_bsp_depth local.bsp.frontid (local.depth + 1)
+	local.dpback  = waitthread get_bsp_depth local.bsp.backid  (local.depth + 1)
+
+	if (local.dpfront > local.depth)
+	{
+		local.depth = local.dpfront
+	}
+
+	if (local.dpback > local.depth)
+	{
+		local.depth = local.dpback
+	}
+	
+	
+end local.depth
+
+
+noop:
+end
+
+
+
+get_bsp_size local.bsp:
+	if (local.bsp == NIL)
+	{
+		local.result = 0
+	} else
+	{
+		if (local.bsp.visited == 1)
+		{
+			println "already visited!"
+		}
+
+		waitthread noop
+//		waitthread print_bsp_tree_node local.bsp
+//		local.bsp.visited = 1
+	
+		local.result = 1 + (waitthread get_bsp_size local.bsp.frontid) + (waitthread get_bsp_size local.bsp.backid)
+	}
+end local.result
+
+
+delete_bsp local.bsp:
+	if (local.bsp != NIL)
+	{
+		waitthread noop
+		
+		waitthread delete_bsp local.bsp.frontid
+		waitthread delete_bsp local.bsp.backid
+		
+		local.bsp delete
+	}
+end
+
+
+append_plane local.pta local.ptb local.ptc local.ptd local.frontsec local.backsec local.polys local.planenorm local.planedist:
+	local.pts[0] = local.pta
+	local.pts[1] = local.ptb
+	local.pts[2] = local.ptc
+	local.pts[3] = local.ptd
+
+	if (local.planenorm == NIL)
+	{
+		local.result = waitthread get_triangle_plane local.pts
+		local.planenorm = local.result[1]
+		local.planedist = local.result[2]
+	}
+
+	if (abs(local.planedist) > 9000.0)
+	{
+		local.boundary = 1
+	}
+	
+//	println (local.planenorm + " " + local.planedist)
+
+	local.polys[local.polys.size] = waitthread new_polygon local.pts local.frontsec local.backsec local.planenorm local.planedist local.boundary
+end
+
+append_triangle local.pta local.ptb local.ptc local.frontsec local.backsec local.polys local.planenorm local.planedist:
+	local.pts[0] = local.pta
+	local.pts[1] = local.ptb
+	local.pts[2] = local.ptc
+
+	if (local.planenorm == NIL)
+	{
+		local.result = waitthread get_triangle_plane local.pts
+		local.planenorm = local.result[1]
+		local.planedist = local.result[2]
+
+	}
+	
+	if (abs(local.planedist) > 9000.0)
+	{
+		local.boundary = 1
+	}
+
+//	println (local.planenorm + " " + local.planedist)
+	
+	local.polys[local.polys.size] = waitthread new_polygon local.pts local.frontsec local.backsec local.planenorm local.planedist local.boundary
+end
+
+append_xp local.x local.ymin local.ymax local.zmin local.zmax local.frontsec local.backsec local.polys:
+	waitthread append_plane ( local.x local.ymin local.zmax ) ( local.x local.ymax local.zmax ) ( local.x local.ymax local.zmin ) ( local.x local.ymin local.zmin ) local.frontsec local.backsec local.polys
+end
+
+append_yp local.y local.xmin local.xmax local.zmin local.zmax local.frontsec local.backsec local.polys:
+	waitthread append_plane ( local.xmin local.y local.zmax ) ( local.xmax local.y local.zmax ) ( local.xmax local.y local.zmin ) ( local.xmin local.y local.zmin ) local.frontsec local.backsec local.polys
+end
+
+append_zp local.z local.xmin local.xmax local.ymin local.ymax local.frontsec local.backsec local.polys:
+	waitthread append_plane ( local.xmin local.ymax local.z ) ( local.xmax local.ymax local.z ) ( local.xmax local.ymin local.z ) ( local.xmin local.ymin local.z ) local.frontsec local.backsec local.polys
+end
+
+
+// left-->right,  bottom-->top,  front-forward, back-backward
+new_cube local.zmin local.zmax local.xmin local.xmax local.ymin local.ymax local.sec:
+	local.ent = spawn Listener
+	local.ent.polys[0] = NIL
+	waitthread append_zp local.zmax local.xmin local.xmax local.ymin local.ymax local.sec level.map_baseid local.ent.polys
+	waitthread append_zp local.zmin local.xmin local.xmax local.ymax local.ymin local.sec level.map_baseid local.ent.polys
+	waitthread append_xp local.xmax local.ymin local.ymax local.zmin local.zmax local.sec level.map_baseid local.ent.polys
+	waitthread append_xp local.xmin local.ymax local.ymin local.zmin local.zmax local.sec level.map_baseid local.ent.polys
+	waitthread append_yp local.ymax local.xmax local.xmin local.zmin local.zmax local.sec level.map_baseid local.ent.polys
+	waitthread append_yp local.ymin local.xmin local.xmax local.zmin local.zmax local.sec level.map_baseid local.ent.polys
+end local.ent
+
+
+// left-->right,  bottom-->top,  front-forward, back-backward
+new_triprism local.zmin local.zmax local.x1 local.y1 local.x2 local.y2 local.x3 local.y3 local.sec:
+	local.ent = spawn Listener
+	local.ent.polys[0] = NIL
+	waitthread append_triangle ( local.x1 local.y1 local.zmax ) ( local.x2 local.y2 local.zmax ) ( local.x3 local.y3 local.zmax ) local.sec level.map_baseid local.ent.polys
+	waitthread append_triangle ( local.x3 local.y3 local.zmin ) ( local.x2 local.y2 local.zmin ) ( local.x1 local.y1 local.zmin ) local.sec level.map_baseid local.ent.polys
+	waitthread append_plane ( local.x2 local.y2 local.zmax ) ( local.x1 local.y1 local.zmax ) ( local.x1 local.y1 local.zmin ) ( local.x2 local.y2 local.zmin ) local.sec level.map_baseid local.ent.polys
+	waitthread append_plane ( local.x3 local.y3 local.zmax ) ( local.x2 local.y2 local.zmax ) ( local.x2 local.y2 local.zmin ) ( local.x3 local.y3 local.zmin ) local.sec level.map_baseid local.ent.polys
+	waitthread append_plane ( local.x1 local.y1 local.zmax ) ( local.x3 local.y3 local.zmax ) ( local.x3 local.y3 local.zmin ) ( local.x1 local.y1 local.zmin ) local.sec level.map_baseid local.ent.polys
+end local.ent
+
+
+new_quadprism local.zmin local.zmax local.x1 local.y1 local.x2 local.y2 local.x3 local.y3 local.x4 local.y4 local.sec:
+	local.ent = spawn Listener
+	local.ent.polys[0] = NIL
+	waitthread append_plane ( local.x1 local.y1 local.zmax ) ( local.x2 local.y2 local.zmax ) ( local.x3 local.y3 local.zmax ) ( local.x4 local.y4 local.zmax ) local.sec level.map_baseid local.ent.polys
+	waitthread append_plane ( local.x4 local.y4 local.zmin ) ( local.x3 local.y3 local.zmin ) ( local.x2 local.y2 local.zmin ) ( local.x1 local.y1 local.zmin ) local.sec level.map_baseid local.ent.polys
+	waitthread append_plane ( local.x2 local.y2 local.zmax ) ( local.x1 local.y1 local.zmax ) ( local.x1 local.y1 local.zmin ) ( local.x2 local.y2 local.zmin ) local.sec level.map_baseid local.ent.polys
+	waitthread append_plane ( local.x3 local.y3 local.zmax ) ( local.x2 local.y2 local.zmax ) ( local.x2 local.y2 local.zmin ) ( local.x3 local.y3 local.zmin ) local.sec level.map_baseid local.ent.polys
+	waitthread append_plane ( local.x4 local.y4 local.zmax ) ( local.x3 local.y3 local.zmax ) ( local.x3 local.y3 local.zmin ) ( local.x4 local.y4 local.zmin ) local.sec level.map_baseid local.ent.polys
+	waitthread append_plane ( local.x1 local.y1 local.zmax ) ( local.x4 local.y4 local.zmax ) ( local.x4 local.y4 local.zmin ) ( local.x1 local.y1 local.zmin ) local.sec level.map_baseid local.ent.polys
+end local.ent
+
+
+append_c local.zmin local.zmax local.xmin local.xmax local.ymin local.ymax local.sec local.cubes:
+	local.cubes[local.cubes.size] = waitthread new_cube local.zmin local.zmax local.xmin local.xmax local.ymin local.ymax local.sec
+end
+
+
+append_tp local.zmin local.zmax local.x1 local.y1 local.x2 local.y2 local.x3 local.y3 local.sec local.cubes:
+	local.cubes[local.cubes.size] = waitthread new_triprism local.zmin local.zmax local.x1 local.y1 local.x2 local.y2 local.x3 local.y3 local.sec
+end
+
+
+append_qp local.zmin local.zmax local.x1 local.y1 local.x2 local.y2 local.x3 local.y3 local.x4 local.y4 local.sec local.cubes:
+	local.cubes[local.cubes.size] = waitthread new_quadprism local.zmin local.zmax local.x1 local.y1 local.x2 local.y2 local.x3 local.y3 local.x4 local.y4 local.sec
+end
+
+
+get_world_cube_planes:
+	local.ent = waitthread new_cube level.map_minextents[2] level.map_maxextents[2] level.map_minextents[0] level.map_maxextents[0] level.map_minextents[1] level.map_maxextents[1] level.map_baseid
+	local.result = local.ent.polys
+	local.ent delete
+end local.result
+
+
+spawn_beam local.origin local.endpoint local.color local.directed local.factor:
+	if (local.factor == NIL)
+	{
+		local.factor = 1.0
+	}
+
+	local.ent = spawn func_beam
+	local.ent.origin = (local.origin * local.factor) + level.map_modelorigin
+	local.ent endpoint ((local.endpoint * local.factor) + level.map_modelorigin)
+	local.ent minoffset 0.0
+	local.ent maxoffset 0.0
+	local.ent color local.color
+
+	if (local.directed)
+	{
+		local.ent alpha 1.0
+		local.ent endalpha 0.2
+		local.ent numsegments 5
+	} else
+	{
+		local.ent alpha 0.2
+		local.ent numsegments 1
+	}
+	local.ent life 0
+	local.ent damage $player[1] 0
+	local.ent activate
+end local.ent
+
+
+change_polygon_color local.segments local.color:
+	for (local.i = 0; local.i < local.segments.size; local.i++)
+	{
+		local.segments[local.i] color local.color
+	}
+end
+
+
+change_polylist_color local.polylist local.color:
+	for (local.i = 0; local.i < local.polylist.size; local.i++)
+	{
+		waitthread change_polygon_color local.polylist[local.i] local.color
+	}
+end
+
+
+draw_segment local.segment local.color local.factor:
+	local.lastpt = local.segment.pts[0]
+
+	for (local.i = 1; local.i < local.segment.pts.size; local.i++)
+	{
+		local.pt = local.segment.pts[local.i]
+		waitthread spawn_beam local.lastpt local.pt local.color 1 local.factor
+		local.lastpt = local.pt
+	}
+end
+
+
+draw_seglist local.seglist local.color local.factor:
+	for (local.i = 0; local.i < local.seglist.size; local.i++)
+	{
+		waitthread draw_segment local.seglist[local.i] local.color local.factor
+	}
+end
+
+
+draw_polygon local.poly local.color local.directed local.factor:
+	local.result[0] = NIL
+	local.lastpt = local.poly.pts[(local.poly.pts.size - 1)]
+
+	for (local.i = 0; local.i < local.poly.pts.size; local.i++)
+	{
+		local.pt = local.poly.pts[local.i]
+		local.result[local.result.size] = waitthread spawn_beam local.lastpt local.pt local.color local.directed local.factor
+		local.lastpt = local.pt
+	}
+end local.result
+
+
+draw_polylist local.polylist local.color local.directed local.factor:
+	local.result[0] = NIL
+	for (local.i = 0; local.i < local.polylist.size; local.i++)
+	{
+		local.result[local.result.size] = waitthread draw_polygon local.polylist[local.i] local.color local.directed local.factor
+	}
+end local.result
+
+
+draw_polyset local.polyset local.directed local.factor:
+	waitthread draw_polylist local.polyset.frontpoly ( 0 1 0 ) local.directed local.factor
+	waitthread draw_polylist local.polyset.backpoly ( 1 0 0 ) local.directed local.factor
+end
+
+
+print_polygon local.poly:
+	local.str = "(" + local.poly.pts.size + ") "
+
+	for (local.i = 0; local.i < local.poly.pts.size; local.i++)
+	{
+		local.str += (local.poly.pts[local.i] + " ")
+	}
+	
+	println local.str
+end
+
+
+print_segment local.segment:
+	waitthread print_polygon local.segment
+end
+
+
+print_seglist local.seglist:
+	println "SEGLIST:"
+	for (local.i = 0; local.i < local.seglist.size; local.i++)
+	{
+		waitthread print_segment local.seglist[local.i]
+	}
+	println "SEGLIST END"
+end
+
+
+print_polylist local.polylist:
+	println "POLYLIST:"
+	for (local.i = 0; local.i < local.polylist.size; local.i++)
+	{
+		waitthread print_polygon local.polylist[local.i]
+	}
+	println "POLYLIST END"
+end
+
+
+print_polyset local.polyset:
+	println "FRONT POLYS:"
+	waitthread print_polylist local.polyset.frontpoly
+	println "BACK POLYS:"
+	waitthread print_polylist local.polyset.backpoly
+	println "CENTER POLYS:"
+	waitthread print_polylist local.polyset.cenpoly
+	println "END"
+end
+
+
+/*
+print_bsp_tree local.bsp:
+	for (local.i = 0; local.i < local.bsp.size; local.i++)
+	{
+		local.node = local.bsp[local.i]
+		println ("(" + local.i + ")" + local.node.planenorm + " " + local.node.planedist + " " + local.node.frontid + " " + local.node.backid + " " + local.node.frontsec + " " + local.node.backsec)
+	}
+end
+*/
+
+print_bsp_tree_node local.bsp:
+	println ("(" + (waitthread get_bsp_node_id local.bsp) + ")" + local.bsp.planenorm + " " + local.bsp.planedist + " " + (waitthread get_bsp_node_id local.bsp.frontid) + " " + (waitthread get_bsp_node_id local.bsp.backid) + " " + local.bsp.frontsec + " " + local.bsp.backsec)
+end
+
+
+get_bsp_node_id local.bsp:
+	if (local.bsp == NIL)
+	{
+		end "-1"
+	} else
+	{
+		end local.bsp.id
+	}
+end
+
+
+print_simple_bsp_tree local.simplebsp:
+	for (local.j = 0; local.j < local.simplebsp.size; local.j++)
+	{
+		local.bsp = local.simplebsp[local.j]
+		for (local.i = 1; local.i <= local.bsp.pd.size; local.i++)
+		{
+			local.id = ((local.j * level.map_chunksize) + local.i)
+			println ("(" + local.id + ")" + (waitthread output_bspnode_desc local.simplebsp local.id))
+		}
+	}
+end
+
+
+get_simplebsp_node_vals local.simplebsp local.idx:
+	local.chunk = waitthread get_chunk_for_id local.idx
+	local.chunkid = local.chunk[1]
+	local.chunknum = local.chunk[2]
+
+	local.bsp = local.simplebsp[local.chunknum]
+
+	local.ord = local.bsp.ord[local.chunkid]
+	local.pd = local.bsp.pd[local.chunkid]
+	
+	if (local.ord < 6)
+	{
+		if (local.ord > 2)
+		{
+			local.ord -= 3
+			local.pd = -local.pd
+		}
+		
+		if (local.ord == 0)
+		{
+			local.pa = 1
+			local.pb = 0
+			local.pc = 0
+		} else if (local.ord == 1)
+		{
+			local.pa = 0
+			local.pb = 1
+			local.pc = 0
+		} else
+		{
+			local.pa = 0
+			local.pb = 0
+			local.pc = 1
+		}
+	} else
+	{
+		local.ord -= 6
+		local.nachunk = waitthread get_chunk_for_id local.ord
+		local.nachunkid = local.nachunk[1]
+		local.nachunknum = local.nachunk[2]
+		local.nabsp = local.simplebsp[local.nachunknum]
+		local.pa = local.nabsp.pa[local.nachunkid]
+		local.pb = local.nabsp.pb[local.nachunkid]
+		local.pc = local.nabsp.pc[local.nachunkid]
+	}
+
+	local.result["pa"] = local.pa
+	local.result["pb"] = local.pb
+	local.result["pc"] = local.pc
+	local.result["pd"] = local.pd
+	local.result["frontid"] = local.bsp.frontid[local.chunkid]
+	local.result["backid"] = local.bsp.backid[local.chunkid]
+	local.result["frontsec"] = local.bsp.frontsec[local.chunkid]
+	local.result["backsec"] = local.bsp.backsec[local.chunkid]
+end local.result
+
+
+output_bspnode_desc local.simplebsp local.idx:
+	local.vals = waitthread get_simplebsp_node_vals local.simplebsp local.idx
+
+	local.str = "(" + local.vals["pa"] + " " + local.vals["pb"] + " " + local.vals["pc"] + ")"
+	local.str += " > " + local.vals["pd"] + " ? "
+	if (local.vals["frontid"] == 0)
+	{
+		local.str += level.map_sectors[local.vals["frontsec"]][1]
+	} else
+	{
+		local.str += local.vals["frontid"]
+	}
+	local.str += " : "
+	if (local.vals["backid"] == 0)
+	{
+		local.str += level.map_sectors[local.vals["backsec"]][1]
+	} else
+	{
+		local.str += local.vals["backid"]
+	}
+end local.str
+
+
+
+// indexing starts at 1!!!
+dump_array local.array local.name local.incr:
+	local.data = ""
+
+	for (local.i = 1; local.i <= local.array.size; local.i++)
+	{
+		if (local.i != 1)
+		{
+			local.data = local.data + "::"
+		}
+		local.str = string(local.array[local.i])
+		if (local.str[0] == "-" && local.i != 1)
+		{
+			local.data = local.data + " "
+		}
+		local.data = local.data + local.str
+	}
+
+	if (local.data != "")
+	{
+		println (local.name + " = " + local.data)
+	}
+end
+
+
+dump_simple_bsp_tree_chunk local.bsp local.name:
+	println (local.name + " = spawn Listener")
+	waitthread dump_array local.bsp.ord (local.name + ".ord")
+	waitthread dump_array local.bsp.pa (local.name + ".pa")
+	waitthread dump_array local.bsp.pb (local.name + ".pb")
+	waitthread dump_array local.bsp.pc (local.name + ".pc")
+	waitthread dump_array local.bsp.pd (local.name + ".pd")
+	waitthread dump_array local.bsp.frontid (local.name + ".frontid")
+	waitthread dump_array local.bsp.backid (local.name + ".backid")
+	waitthread dump_array local.bsp.frontsec (local.name + ".frontsec")
+	waitthread dump_array local.bsp.backsec (local.name + ".backsec")
+end
+
+
+dump_simple_bsp_tree local.bsp local.name:
+	for (local.i = 0; local.i < local.bsp.size; local.i++)
+	{
+		waitthread dump_simple_bsp_tree_chunk local.bsp[local.i] (local.name + "[" + local.i + "]")
+	}
+end
+
+
+setup_coord_display:
+	local.coordx = 100
+	local.coordy = -100
+	local.ystep = 20
+
+	huddraw_align  self.idx left bottom
+	huddraw_font   self.idx courier-16
+	huddraw_rect   self.idx local.coordx local.coordy 100 100
+	huddraw_color  self.idx 1.0 1.0 1.0
+	huddraw_alpha  self.idx 1.0
+
+	huddraw_align  (self.idx + 1) left bottom
+	huddraw_font   (self.idx + 1) courier-16
+	huddraw_rect   (self.idx + 1) local.coordx (local.coordy + local.ystep) 100 100
+	huddraw_color  (self.idx + 1) 1.0 1.0 1.0
+	huddraw_alpha  (self.idx + 1) 1.0
+
+	huddraw_align  (self.idx + 2) left bottom
+	huddraw_font   (self.idx + 2) courier-16
+	huddraw_rect   (self.idx + 2) local.coordx (local.coordy + local.ystep * 2) 100 100
+	huddraw_color  (self.idx + 2) 1.0 1.0 1.0
+	huddraw_alpha  (self.idx + 2) 1.0
+end
+
+
+update_coord_display:
+	local.coordidx = 50
+
+	local.player = $player[1]
+	huddraw_string self.idx       (waitthread global/libmef/mapdesc.scr::get_player_position local.player.origin)
+	huddraw_string (self.idx + 1) local.player.origin
+	if (level.map_enabled && level.map_bsp != NIL && level.map_bsp.size > 0)
+	{
+		huddraw_string (self.idx + 2)   (waitthread get_node_pos_desc local.player.origin level.map_bsp)
+	}
+//	huddraw_string (self.idx + 2)      level.map_sectors[(waitthread find_position local.player.origin level.map_basebsp)][1]
+end
+
+
+init_coord_hud:
+	waitthread global/libmef/hud.scr::register_hud_item 3 global/libmef/bsp.scr::setup_coord_display global/libmef/bsp.scr::update_coord_display
+	thread auto_display_position 0.05
+end
+
+
+auto_display_position local.delay:
+	while (1)
+	{
+		level.mef_updatehud = 1
+		wait local.delay
+	}
+end
+
+
+cycle_sector_display local.player local.secset:
+	if (local.secset == NIL || local.secset.sectors == NIL || local.secset.sectors.size == 0)
+	{
+		end
+	}
+	local.curid = -1
+	
+	local.extents = waitthread draw_polylist (waitthread get_world_cube_planes) ( 1.0 1.0 1.0 ) 1 level.map_modelscale
+
+	while (1)
+	{
+		if (local.player.useheld || local.curid == -1)
+		{
+			local.curid++
+			if (local.curid >= local.secset.sectors.size)
+			{
+				local.curid = 0
+			}
+
+			if (local.voldisp != NIL)
+			{
+				for (local.i = 0; local.i < local.voldisp.size; local.i++)
+				{
+					local.voldisp[local.i] remove
+				}
+			}
+
+			local.voldisp = waitthread draw_polylist local.secset.sectors[local.curid].polys ( 0.5 0.5 0.0 ) 1 level.map_modelscale
+		
+			local.secid = local.secset.sectors[local.curid].id
+			iprintlnbold ("(" + local.secid + ") " + level.map_sectors[local.secid][1] + " - " + local.secset.sectors[local.curid].polys.size + " POLYS")
+			
+			while (local.player.useheld)
+			{
+				waitframe
+			}
+		}
+		
+		waitframe
+	}
+end

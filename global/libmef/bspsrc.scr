@@ -1,0 +1,1323 @@
+/*
+================================================================================
+Mini-BSP Map Sources
+for Medal Of Honor
+Version 0.1.0 (01/22/06)
+
+Copyright (c) 2003-2006 Mark Follett
+email: mef123@geocities.com
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is furnished
+to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+================================================================================
+*/
+
+bsp_setup:
+	level waittill prespawn
+	
+	level waittill spawn
+
+	thread global/libmef/respawn.scr::coordlog_global_thread
+
+	level.map_testedpolyct = 0
+
+	level.map_nextbspid = 1
+	
+	level.map_modelorigin = ( 0 0 0 )
+	level.map_modelscale = 0.1
+	level.map_minextents = ( -8192 -8192 -8192 )
+	level.map_maxextents = ( 8192 8192 8192 )
+
+	waitthread global/libmef/mapdesc.scr::setup_map level.mef_mapname
+
+	if ((bool (getcvar "g_bspcompile")))
+	{
+		waitthread setup_new_bsp level.mef_mapname
+
+		if (level.map_volumes.size > 0)
+		{
+			waitthread global/libmef/bsp.scr::auto_make_bsp 1 level.map_volumes 10 level.map_testpts
+			level.map_enabled = 1
+		} else
+		{
+			iprintln_noloc "No sector volumes defined. Compiling halted."
+		}
+	}
+
+	waitthread global/libmef/bsp.scr::init_coord_hud
+
+	if (level.map_bsp != NIL)
+	{
+		level.loop_protection = 0
+		waitthread global/libmef/bsp.scr::dump_simple_bsp_tree level.map_bsp "	level.map_bsp"
+		level.loop_protection = 1
+	}
+
+/*	
+	local.cube = waitthread global/libmef/bsp.scr::new_cube -20 20 -20 20 -20 20 1
+	local.polyset = waitthread global/libmef/bsp.scr::split_polytope ( 0 0 1 ) 20 local.cube.polys
+*/
+/*	
+	local.pts[0] = ( -10 -10 0 )
+	local.pts[1] = ( -10 10 0 )
+	local.pts[2] = ( 10 10 0 )
+	local.pts[3] = ( 10 -10 0 )
+	
+	local.poly = waitthread global/libmef/bsp.scr::new_polygon local.pts 0 1
+	waitthread global/libmef/bsp.scr::print_polygon local.poly
+*/
+/*
+	local.polyset = waitthread global/libmef/bsp.scr::split_polygon ( 1 1 0 )  local.poly
+	waitthread global/libmef/bsp.scr::print_polyset local.polyset
+	waitthread global/libmef/bsp.scr::draw_polyset local.polyset
+*/	
+end
+
+
+setup_new_bsp local.map:
+	level.map_volumes[0] = NIL
+
+	waitthread ("setup_new_bsp_" + local.map)
+
+//	waitthread setup_test_bsp_2
+end
+
+
+new_test_pt local.origin local.sector:
+	local.ent = local createListener
+	local.ent.origin = local.origin
+	local.ent.sector = local.sector
+end local.ent
+
+
+setup_test_bsp:
+	level.map_sectors[0] = "Outside"::"O"
+	level.map_sectors[1] = "Volume 1"::"V1"
+	level.map_sectors[2] = "Volume 2"::"V2"
+	
+	level.map_baseid = 0 // outside
+	
+	waitthread append_cube -1 1 -1 1 -1 1 1 // volume 1
+
+	level.map_testpts[0] = waitthread new_test_pt ( 0 0 0 ) 1
+	level.map_testpts[1] = waitthread new_test_pt ( -2 0 0 ) 0
+	level.map_testpts[2] = waitthread new_test_pt ( 2 0 0 ) 0
+	level.map_testpts[3] = waitthread new_test_pt ( 0 -2 0 ) 0
+	level.map_testpts[4] = waitthread new_test_pt ( 0 2 0 ) 2
+	level.map_testpts[5] = waitthread new_test_pt ( 0 0 -2 ) 0
+	level.map_testpts[6] = waitthread new_test_pt ( 0 0 2 ) 0
+	level.map_testpts[7] = waitthread new_test_pt ( -2 -2 0 ) 0
+	level.map_testpts[8] = waitthread new_test_pt ( -2 2 0 ) 0
+	level.map_testpts[9] = waitthread new_test_pt ( 2 -2 0 ) 0
+	level.map_testpts[10] = waitthread new_test_pt ( 2 2 0 ) 0
+	level.map_testpts[11] = waitthread new_test_pt ( -2 0 -2 ) 0
+	level.map_testpts[12] = waitthread new_test_pt ( -2 0 2 ) 0
+	level.map_testpts[13] = waitthread new_test_pt ( 2 0 -2 ) 0
+	level.map_testpts[14] = waitthread new_test_pt ( 2 0 2 ) 0
+	level.map_testpts[15] = waitthread new_test_pt ( 0 -2 -2 ) 0
+	level.map_testpts[16] = waitthread new_test_pt ( 0 -2 2 ) 0
+	level.map_testpts[17] = waitthread new_test_pt ( 0 2 -2 ) 0
+	level.map_testpts[18] = waitthread new_test_pt ( 0 2 2 ) 0
+	level.map_testpts[19] = waitthread new_test_pt ( -2 -2 -2 ) 0
+	level.map_testpts[20] = waitthread new_test_pt ( 2 -2 -2 ) 0
+	level.map_testpts[21] = waitthread new_test_pt ( -2 2 -2 ) 0
+	level.map_testpts[22] = waitthread new_test_pt ( -2 -2 2 ) 0
+	level.map_testpts[23] = waitthread new_test_pt ( 2 2 -2 ) 0
+	level.map_testpts[24] = waitthread new_test_pt ( -2 2 2 ) 0
+	level.map_testpts[25] = waitthread new_test_pt ( 2 -2 2 ) 0
+	level.map_testpts[26] = waitthread new_test_pt ( 2 2 2 ) 0
+end
+
+
+setup_test_bsp_2:
+	level.map_sectors[0] = "Outside"::"O"
+	level.map_sectors[1] = "Volume 1"::"V1"
+	level.map_sectors[2] = "Volume 2"::"V2"
+	level.map_sectors[3] = "Volume 3"::"V2"
+	
+	level.map_baseid = 0 // outside
+	
+	waitthread append_cube -9999 9999 -9999 -3 -9999 9999 1 // volume 1
+	waitthread append_cube -9999 9999 3 9999 -9999 9999 2 // volume 2
+	waitthread append_cube -9999 9999 -9 9 -9999 9999 3 // volume 3
+
+	level.map_testpts[0] = waitthread new_test_pt ( 0 0 0 ) 3
+end
+
+setup_new_bsp_m5l1b:
+
+	level.map_sectors[0] = "Main Street East"::"ME"
+	level.map_sectors[1] = "Main Street South"::"MS"
+	level.map_sectors[2] = "Main Street Center"::"MC"
+	level.map_sectors[3] = "Manor Front"::"MF"
+	level.map_sectors[4] = "Main Street Ruins"::"MR"
+	level.map_sectors[5] = "Gallery Back"::"GB"
+	level.map_sectors[6] = "Gallery Center Stairs"::"GCS"
+	level.map_sectors[7] = "Gallery North Bottom"::"GN0"
+	level.map_sectors[8] = "Gallery North First"::"GN1"
+	level.map_sectors[9] = "Gallery South Bottom"::"GN0"
+	level.map_sectors[10] = "Gallery South First"::"GN1"
+	level.map_sectors[11] = "Axis Sniper House Back"::"ASB"
+	level.map_sectors[12] = "Axis Sniper House Front"::"ASF"
+	level.map_sectors[13] = "Bridge"::"B"
+	level.map_sectors[14] = "Bridge East"::"BE"
+	level.map_sectors[15] = "Bridge West"::"BW"
+	level.map_sectors[16] = "Open House"::"OH"
+	level.map_sectors[17] = "Corner Building"::"CB"
+	level.map_sectors[18] = "East North Building"::"EN0"
+	level.map_sectors[19] = "East North Building"::"EN1"
+	level.map_sectors[20] = "East Center Building"::"EC0"
+	level.map_sectors[21] = "East Center Building"::"EC1"
+	level.map_sectors[22] = "East Sniper Building"::"ES"
+
+	level.map_baseid = 0 // street
+	level.map_modelorigin = ( 2700 -1300 900 )
+	level.map_minextents = ( -5100 -7000 -80 )
+	level.map_maxextents = ( 5300 2800 1000 )
+	
+	waitthread append_cube -9999 9999 -2286 150 -2841 9999 1 //MSS
+	waitthread append_cube -9999 9999 150 1783 -1169 9999 2 //MC
+	waitthread append_cube -9999 9999 1783 9999 -9999 9999 3 //MF
+	waitthread append_cube -9999 9999 150 2675 -9999 -1169 4 //MR
+	
+	//gallery
+	waitthread append_cube -9999 9999 2432 9999 1074 9999 5 //GB
+	waitthread append_cube -9999 9999 2935 3465 192 1074 6 //GC
+	waitthread append_cube -9999 586 3413 3706 192 1074 7 //GN0
+	waitthread append_cube -9999 586 3706 3964 450 1074 7 //GN0
+	waitthread append_cube 586 9999 3465 3706 192 1074 8 //GN1
+	waitthread append_cube 586 9999 3706 3964 450 1074 8 //GN1
+	waitthread append_cube -9999 586 2696 2983 192 1074 9 //GS0
+	waitthread append_cube -9999 586 2432 2696 450 1074 9 //GS0
+	waitthread append_cube 586 9999 2696 2935 192 1074 10 //GS1
+	waitthread append_cube 586 9999 2432 2696 450 1074 10 //GS1
+	
+	//axis sniperhouse
+	waitthread append_cube -9999 9999 1415 2432 454 9999 11 //ASB
+	waitthread append_cube -9999 9999 813 1415 326www 9999 12 //ASF
+	
+	//Bridge
+	waitthread append_cube 488 9999 -109 150 471 885 13 //B
+	waitthread append_cube -9999 9999 -349 233 57 471 14 //BE
+	waitthread append_cube 488 9999 -138 813 885 9999 15 //BW
+	
+	//Open House
+	waitthread append_cube -9999 9999 -1148 -563 -2629 -1672 16 //OH	
+	waitthread append_cube -9999 9999 -1337 -1148 -2059 -1734 16 //OH
+
+	//Corner Building
+	waitthread append_cube -9999 9999 -2286 -1541 -1465 -1034 17 //CB
+	
+	//Eeast North Building
+	waitthread append_cube -9999 454 -2286 -1890 -2841 -2308 18 //EN0
+	waitthread append_cube 454 9999 -2286 -1890 -2841 -2308 19 //EN1
+	
+	//East Center Building	
+	waitthread append_quadprism -9999 472 -2650 -3247 -3338 -3240 -3604 -2686 -2643 -2420 20 //EC0
+	waitthread append_triprism -9999 472 -3604 -2686 -3067 -2416 -2643 -2420 20 //EC0
+	waitthread append_quadprism 472 9999 -2650 -3247 -3338 -3240 -3604 -2686 -2643 -2420 21 //EC1
+	waitthread append_triprism 472 9999 -3604 -2686 -3067 -2416 -2643 -2420 21 //EC1
+	
+	//EAst South Building
+	waitthread append_cube -9999 9999 -9999 -2482 -9999 -5250 22 //ES
+	waitthread append_cube 220 9999 -9999 -2625 -9999 -5018 22 //ES
+	
+end
+
+setup_new_bsp_m3l3:
+	level.map_sectors[0] = "Main Street"::"M"
+	level.map_sectors[1] = "Main Street South"::"MS"
+	level.map_sectors[2] = "Main Street North"::"MN"
+	level.map_sectors[3] = "Main Street West"::"MW"
+	level.map_sectors[4] = "Main Street Tub House"::"MT"
+	level.map_sectors[5] = "Main Street Ladder House"::"ML"
+	level.map_sectors[6] = "Main Street East Bldg"::"MBE"
+	level.map_sectors[7] = "Main Street Southeast Ruins"::"MSE"
+	level.map_sectors[8] = "Main Street South Ruins"::"MSR"
+	level.map_sectors[9] = "Main Street Corner Roof"::"MCR"
+	level.map_sectors[10] = "Main Street Northwest Ruins"::"MNW"
+	level.map_sectors[11] = "Main Street North Ruins"::"MNR"
+	level.map_sectors[12] = "Main Street North Bldg"::"MBN"
+	level.map_sectors[13] = "Alley West"::"AW"
+	level.map_sectors[14] = "Alley East"::"AE"
+	level.map_sectors[15] = "Alley West Bldg"::"ABW"
+	level.map_sectors[16] = "Alley Dead End Bldg"::"ABDE"
+	level.map_sectors[17] = "Alley Center Bldg"::"ABC"
+	level.map_sectors[18] = "Alley East Bldg"::"ABE"
+	level.map_sectors[19] = "Bush Ruins"::"BR"
+	level.map_sectors[20] = "South East Corner Blg"::"SEC"
+	level.map_sectors[21] = "Alley Sniper House"::"AS"
+	
+	level.map_baseid = 0 // beach
+	level.map_modelorigin = ( 3600 -2500 300 )
+	level.map_minextents = ( -2000 -2000 -500 )
+	level.map_maxextents = ( 6000 6500 500 )
+
+	waitthread append_cube -9999 9999 -9999 3817 4305 9999 3 // M W
+	waitthread append_cube -9999 9999 -9999 2000 5000 9999 1 // M S
+	waitthread append_cube -9999 9999 4320 9999 -9999 9999 2 // Mainstreet North
+	waitthread append_cube -9999 9999 -9999 4761 1000 1717 13 // AW
+	waitthread append_cube -9999 9999 -9999 4028 1000 2760 13 // AW
+	waitthread append_cube -9999 9999 -9999 4761 -9999 1000 14 // AE
+	waitthread append_cube -9999 9999 4479 4761 698 1000 13 // AW
+	waitthread append_cube -9999 9999 4028 4320 2231 2400 2 // Mainstreet North
+	
+	waitthread append_cube -9999 9999 2938 3408 3960 4467 4 // Mainstreet Tubhouse
+	waitthread append_cube -9999 9999 2292 2752 3960 4336 5 // Mainstreet ladderhouse
+	waitthread append_cube -9999 9999 2528 3184 2887 3346 6 // Mainstreet easthouse
+	waitthread append_cube -9999 9999 -9999 1485 3777 4326 8 // Mainstreet westruins
+	waitthread append_cube -9999 9999 2938 2752 3960 4305 3 // MW
+	waitthread append_cube -9999 9999 -9999 2528 2700 3421 7 // Mainstreet eastruins
+	waitthread append_cube -9999 9999 -9999 1625 2700 3777 7 // east ruisn 
+	waitthread append_triprism -9999 9999 2080 3421 1625 3421 1625 3777 7 // east ruins
+	waitthread append_cube -100 9999 3574 4359 2359 3192 9 // MCR
+	waitthread append_quadprism -9999 9999 3599 4275 3850 4720 4353 4417 4141 4062 10 //MNW
+	waitthread append_quadprism -9999 9999 4141 4062 4353 4417 5621 3867 4776 3679 11 //MNR
+	waitthread append_quadprism -9999 9999 4776 3679 5621 3867 5793 2172 5338 2172 11 //MNR	
+	waitthread append_cube -9999 9999 5337 5807 1514 2172 12 // MBN
+	
+	waitthread append_cube -9999 9999 4024 4468 1576 2231 15 // ABW
+	waitthread append_cube -9999 9999 4044 4479 388 1000 16 // ABDE
+	waitthread append_cube -9999 9999 4035 4479 -361 70 17 // ABC
+	waitthread append_cube -9999 9999 4035 4453 -828 -361 18 // ABE
+	waitthread append_cube -9999 9999 4453 9999 -9999 -361 19 // BR
+	waitthread append_cube -9999 9999 -9999 3304 -218 220 20 // SEC
+	waitthread append_quadprism -9999 9999 3104 1221 3294 1547 3686 1317 3509 996 21 //AS
+	
+	
+end
+
+setup_new_bsp_m6l2a:
+
+	level.map_sectors[0] = "Center"::"C"
+	level.map_sectors[1] = "North Gate"::"GN"
+	level.map_sectors[2] = "Radio Barracks"::"RB"
+	level.map_sectors[3] = "East path"::"EP"
+	level.map_sectors[4] = "Bridge"::"B"
+	level.map_sectors[5] = "South East Corner"::"SEC"
+	level.map_sectors[6] = "Allied Spawn Path"::"ASP"	
+	level.map_sectors[7] = "Painting Room"::"PR"	
+	level.map_sectors[8] = "South West Bldg"::"SWB"	
+	level.map_sectors[9] = "Barrel Storage"::"ST"	
+	level.map_sectors[10] = "West Passage"::"WP"	
+	level.map_sectors[11] = "North Bldg"::"NB"	
+	level.map_sectors[12] = "South West Path"::"SWP"
+	level.map_sectors[13] = "North West Path"::"NWP"	
+	level.map_sectors[14] = "North Path"::"NP"	
+	
+	level.map_baseid = 0
+	level.map_modelorigin = ( -2840 -435 540 )
+	level.map_minextents = ( -6866 -5596 -380 )
+	level.map_maxextents = ( 2520 1300 1360 )
+	
+	waitthread append_cube -9999 9999 -1764 9999 -9999 -3408 12	//South West Path
+	waitthread append_cube -9999 9999 -3650 -1764 -9999 -3057 13	//North West Path
+	waitthread append_cube -9999 9999 -3650 -2200 -3057 -1472 14	//North Path
+	waitthread append_cube -9999 9999 -9999 -3650 -9999 -1901 1	//Axis Spawn
+	waitthread append_cube -9999 9999 -9999 -2219 -1472 9999 2	//Barracks
+	waitthread append_cube -9999 9999 -2219 -1231 -1545 9999 3	//East Path
+	waitthread append_cube -9999 9999 -1389 -311 -1566 -1245 4	//Bridge
+	waitthread append_cube -9999 9999 -1231 9999 -1245 9999 5	//SE Corner
+	waitthread append_cube -9999 9999 24 9999 -2642 -1232 6	//Allied Spawn Path
+	waitthread append_cube -9999 9999 971 9999 -9999 -2642 6	//Allied Spawn Path
+	waitthread append_cube -9999 9999 -311 24 -1593 -1235 6	//Allied Spawn Path	
+	
+	waitthread append_cube -9999 9999 -3650 -2780 -2795 -1901 11	//North Building
+	waitthread append_quadprism -9999 9999 -2780 -1901 -3650 -1901 -3650 -1469 -2995 -1469  11 //North Building
+	waitthread append_cube -9999 9999 -1886 -1018 -9999 -3870 10	//West Passage
+	waitthread append_cube -9999 9999 -2424 -1886 -9999 -3496 10	//West Passage	
+	waitthread append_cube -9999 9999 971 1515 -9999 -3290 8	//SW House
+	waitthread append_cube -9999 9999 240 971 -9999 -2642 8	//SW House
+	waitthread append_cube -9999 9999 13 240 -9999 -3299 8	//SW House
+	waitthread append_cube -9999 9999 -635 13 -3627 -3158 9	//Ballel Storage
+	waitthread append_cube -9999 0 -224 158 -2535 -1593 7	//Painting Room
+	waitthread append_quadprism -9999 0 -208 -2535 158 -2535 158 -2675 -75 -2675 7 //Painting Room
+	waitthread append_cube -9999 9999 -3650 -3339 -3057 -2958 13	//North West Path (little corner near spawn
+end
+	
+setup_new_bsp_morocco:
+
+	level.map_sectors[0] = "Error"::"ERR"
+	level.map_sectors[1] = "Mosque Garden"::"MG"
+	level.map_sectors[2] = "South Courtyard"::"SC"
+	level.map_sectors[3] = "South Path"::"SP"
+	level.map_sectors[4] = "South West Sector"::"SWS"
+	level.map_sectors[5] = "River"::"R"
+	level.map_sectors[6] = "North East Sector"::"NES"
+	level.map_sectors[7] = "Center Ground Floor"::"C0"
+	level.map_sectors[8] = "Center First Floor"::"C1"
+	level.map_sectors[9] = "East Alley Ground floor"::"EA0"
+	level.map_sectors[10] = "East Alley First floor"::"EA1"
+	level.map_sectors[11] = "East First Floor"::"E1"
+	level.map_sectors[12] = "Mosque Ground Floor"::"M0"
+	level.map_sectors[13] = "Mosque First Floor"::"M1"
+	level.map_sectors[14] = "South West Ground Floor"::"SW0"
+	level.map_sectors[15] = "South West First Floor"::"SW1"
+	level.map_sectors[16] = "West Cellar"::"W -1"
+	level.map_sectors[17] = "West Ground Floor"::"W0"
+	level.map_sectors[18] = "West First Floor"::"W1"
+	level.map_sectors[19] = "North West First Floor"::"NW1"
+	level.map_sectors[20] = "North West Ground Floor"::"NW0"
+	level.map_sectors[21] = "North River Side"::"NRS"
+	level.map_sectors[22] = "West Sector"::"WS"
+	
+	level.map_baseid = 0
+	level.map_modelorigin = ( 1482 2032 109 )
+	level.map_minextents = ( -3000 -1000 -300 )
+	level.map_maxextents = ( 3000 4500 500 )
+
+	waitthread append_cube -9999 9999 -9999 276 -9999 1421 1	//Mosk Garden
+	waitthread append_cube -9999 9999 -9999 -1316 1421 2709 2	//South Courtyard
+	waitthread append_cube -9999 9999 -1316 -734 1220 2709 3	//South Path
+	waitthread append_cube -9999 9999 -9999 150 2709 9999 4		//SW sector
+	waitthread append_cube -9999 9999 -649 2609 1532 2586 5		//River
+	waitthread append_cube -9999 9999 276 9999 -9999 1532 6		//NE Sector
+	waitthread append_cube -9999 9999 64 276 1211 1532 6		//NE Sector
+	waitthread append_cube -9999 9999 150 1976 2586 9999 22		//West Sector
+	waitthread append_cube -9999 9999 1976 9999 1532 2609 21	//North River Side
+	
+	waitthread append_cube -9999 60 2121 9999 600 1532 7		//Center Building 0
+	waitthread append_cube -9999 60 1590 2121 646 1532 7		//Center Building 0
+	waitthread append_cube 60 9999 2121 9999 530 1532 8		//Center Building 1
+	waitthread append_cube 60 9999 1455 2121 594 1532 8		//Center Building 1
+
+	waitthread append_cube -9999 140 188 1833 -9999 62 9		//East Alley 0
+	waitthread append_cube 140 9999 188 1833 -9999 62 10		//East Alley 1
+	waitthread append_cube 140 9999 188 690 -91 1344 11		//East building 1
+
+	waitthread append_cube -9999 240 -1482 -374 441 841 12		//Mosque 0
+	waitthread append_cube -9999 240 -1193 -409 155 441 12		//Mosque 0
+	waitthread append_cube -9999 240 -1053 -526 -105 155 12		//Mosque 0
+	waitthread append_cube -9999 240 -1482 -801 841 1018 12		//Mosque 0
+	waitthread append_cube 240 9999 -1053 -526 -105 155 13		//Mosque 1
+	waitthread append_cube 240 9999 -1193 -409 155 441 13		//Mosque 1
+	waitthread append_cube 240 9999 -1482 -374 441 841 13		//Mosque 1
+	waitthread append_cube 240 9999 -1482 -801 841 1018 13		//Mosque 1
+
+	waitthread append_cube -9999 9999 -2084 -1737 1028 1421 2	//South Courtyard hall E
+	waitthread append_cube -9999 9999 -9999 -1621 2079 3067 2	//South Courtyard hall W
+
+	waitthread append_cube -9999 173 -734 150 2586 3052 14		//South West Building 0
+	waitthread append_cube 173 9999 -815 150 2534 3116 15		//South West Building 1
+
+	waitthread append_cube -9999 12 70 1291 3770 9999 16		//West Building -1
+	waitthread append_cube -108 175 550 1276 3533 9999 17		//West Building 0
+	waitthread append_cube -9999 175 1276 1796 3195 3533 17		//West Building 0
+	waitthread append_cube 175 9999 550 1796 3533 9999 18		//West Building 1
+	waitthread append_cube 175 9999 1276 1796 3195 3533 18		//West Building 1
+	waitthread append_cube -9999 175 1276 9999 3493 9999 17	//West Courtyard (w0)
+
+	waitthread append_cube 95 9999 1796 9999 2609 3493 19		//North West 1
+	waitthread append_cube -9999 95 1796 9999 2609 3493 20		//North West 0 
+	waitthread append_cube -9999 95 2342 9999 2537 2609 20		//North West 0 
+
+end
+
+setup_new_bsp_renan:
+
+	level.map_sectors[0] = "Error"::"ERR"
+	level.map_sectors[1] = "Rail Track"::"RT"
+	level.map_sectors[2] = "Bridge"::"B"
+	level.map_sectors[3] = "Center Main Street"::"CMS"
+	level.map_sectors[4] = "West Main Street"::"WMS"
+	level.map_sectors[5] = "North Main Street"::"NMS"
+	level.map_sectors[6] = "West Garden"::"WG"
+	level.map_sectors[7] = "Secret Passage"::"SP"
+	level.map_sectors[8] = "Hotel"::"H"
+	level.map_sectors[9] = "South Sector"::"SS"
+	level.map_sectors[10] = "Center House"::"C0"
+	level.map_sectors[11] = "Center House"::"C1"
+	level.map_sectors[12] = "Center Storage"::"CST"
+	level.map_sectors[13] = "Ladder"::"L"
+	level.map_sectors[14] = "North East Gardens"::"NEG"
+	level.map_sectors[15] = "North East Building"::"NE"
+	level.map_sectors[16] = "South East Alleys"::"SEA"
+	level.map_sectors[17] = "South East Building"::"SE"
+	level.map_sectors[18] = "South East Storage"::"SEST"
+
+	level.map_baseid = 0
+	level.map_modelorigin = ( -1000 -1400 50 )
+	level.map_minextents = ( -1300 -4000 -800 )
+	level.map_maxextents = ( 3000 3000 1000 )
+
+	waitthread append_cube -9999 9999 -9999 9999 -2290 -753 1	//Rail Track
+	waitthread append_cube -160 9999 -45 476 -2290 -753 2		//Bridge
+	waitthread append_cube -9999 9999 -9999 2327 -753 1180 3	//Center Main
+	waitthread append_cube -9999 9999 -9999 2327 1180 9999 4	//West Main
+	waitthread append_cube -9999 9999 2327 9999 -753 9999 5		//North Main
+	waitthread append_cube -9999 9999 -788 9999 2026 9999 6		//West Garden
+	waitthread append_triprism -9999 9999 1209 1928 1204 2097 1530 2097 6	//west garden
+
+	waitthread append_cube -9999 9999 1222 1832 1034 1336 7 	// crouch way
+	waitthread append_cube -9999 9999 500 1045 400 1007 8		//Center
+	waitthread append_cube -9999 9999 -9999 -68 -753 -82 9		//South Sector
+	waitthread append_cube -9999 77 514 1022 -636 -260 10		//Center Sniper hOuse
+	waitthread append_cube 77 9999 514 1022 -636 -260 11		//Center Sniper hOuse
+	waitthread append_cube -9999 9999 1108 1373 -753 -285 12	//Center Storage
+	waitthread append_cube -9999 9999 1373 1537 -753 -516 13	//Center Ladder
+
+	waitthread append_cube -9999 9999 425 9999 -9999 -2290 14	//NE GARDENS
+	waitthread append_cube -9999 9999 915 1370 -9999 -2448 15	//Ne Building
+	waitthread append_cube -9999 9999 791 915 -2940 -2631 15	//Ne Building
+
+	waitthread append_cube -9999 9999 -9999 425 -9999 -2290 16	//Se Alley
+	waitthread append_cube -9999 9999 -622 -135 -2905 -2450 17	//Se Building
+	waitthread append_cube -9999 9999 -439 -165 -3487 -3119 18	//Se storage
+
+end
+
+
+setup_new_bsp_fortwreck:
+	
+	level.map_sectors[0] = "North West"::"NW"
+	level.map_sectors[1] = "South East"::"SE"
+	level.map_sectors[2] = "South"::"S"
+	level.map_sectors[3] = "South West"::"SW"
+	level.map_sectors[4] = "East"::"E"
+	level.map_sectors[5] = "Center"::"C"
+	level.map_sectors[6] = "West"::"W"
+	level.map_sectors[7] = "North East"::"NE"
+	level.map_sectors[8] = "North"::"N"
+
+	level.map_baseid = 0
+	level.map_modelorigin = ( -435 -1786 352 )
+	level.map_minextents = ( -3700 -3000 -500 )
+	level.map_maxextents = ( 750 3500 1250 )
+
+	waitthread append_cube -9999 9999 -9999 -2200 -9999 -800 1
+	waitthread append_cube -9999 9999 -9999 -2200 -800 1400 2
+	waitthread append_cube -9999 9999 -9999 -2200 1400 9999 3
+	waitthread append_cube -9999 9999 -2200 -700 -9999 -800 4
+	waitthread append_cube -9999 9999 -2200 -700 -800 1400 5
+	waitthread append_cube -9999 9999 -2200 -700 1400 9999 6
+	waitthread append_cube -9999 9999 -700 9999 -9999 -800 7
+	waitthread append_cube -9999 9999 -700 9999 -800 1400 8
+
+end
+
+setup_new_bsp_stlo:
+	level.map_sectors[0] = "Error"::"ERR"
+	level.map_sectors[1] = "Allied Spawn"::"AS"
+	level.map_sectors[2] = "East House"::"EH"
+	level.map_sectors[3] = "Center Cellar"::"CC"
+	level.map_sectors[4] = "North West Pub"::"NWP"
+	level.map_sectors[5] = "North Sniper area"::"NS"
+	level.map_sectors[6] = "North Sniper House"::"NSH"
+	level.map_sectors[7] = "Main Street"::"M"
+	level.map_sectors[8] = "Center Ruins"::"CR"
+	level.map_sectors[9] = "West Alley"::"WA"
+	level.map_sectors[10] = "West Yard"::"WY"
+	level.map_sectors[11] = "Church Tower"::"CHT"
+	level.map_sectors[12] = "South Yard"::"SY"
+	level.map_sectors[13] = "Axis Ruins"::"AR"
+	level.map_sectors[14] = "Secret Passage"::"SP"
+	level.map_sectors[15] = "South East House"::"SEH"
+	level.map_sectors[16] = "South Cannon"::"SC"
+	level.map_sectors[17] = "South Storage"::"SST"
+
+	level.map_baseid = 0
+	level.map_modelorigin = ( -1610 141 208 )
+	level.map_minextents = ( -3000 -3000 -900 )
+	level.map_maxextents = ( 3500 1500 950 )
+
+	waitthread append_cube -9999 9999 -826 2689 -9999 -251 7	//MAin sTreet
+	waitthread append_cube -9999 9999 -826 195 -251 800 7		//MAin sTreet
+	waitthread append_cube -9999 9999 1811 9999 -1100 9999 5	//North Area
+	waitthread append_cube -9999 9999 -9999 -826 -9999 9999 12	//Axis Yard
+
+	waitthread append_cube -9999 9999 2689 3194 -1022 -393 6	//North Sniper House
+	waitthread append_cube -9999 9999 1850 9999 -9999 -1100 1	//allied spawn
+	waitthread append_cube -280 9999 1221 1850 -9999 -1100 2	//East House
+	waitthread append_cube -9999 -280 1221 1850 -9999 -1100 3	//East House cellar
+
+	waitthread append_cube -9999 9999 1624 1811 -251 80 9		//Back Alley
+	waitthread append_cube -9999 9999 1282 1840 80 9999 9		//Back Alley
+	waitthread append_cube -9999 9999 195 1282 -251 9999 10		//Back Yard
+	waitthread append_cube -9999 9999 -826 195 500 9999 10		//Back Yard
+
+	waitthread append_cube -9999 -280 1157 1375 -1100 320 3		//Center Cellar
+	waitthread append_cube -280 9999 1157 1540 120 320 4		//Pub
+	waitthread append_cube -280 9999 1157 1624 -129 120 4		//Pub
+	waitthread append_cube -280 9999 1248 1624 -251 -129 4		//Pub
+	waitthread append_cube -9999 9999 195 697 -370 241 8		//Center Ruins
+	waitthread append_cube -9999 9999 30 224 741 934 11		//Chruch Tower
+
+	waitthread append_cube -9999 9999 -1017 -578 -810 -200 13	//Axis Ruins
+	waitthread append_cube -9999 -225 -1246 -619 -1308 -1028 14	//Secret Passage (Axis)
+	waitthread append_cube -9999 9999 -9999 -2151 -9999 -1159 15	//South East House (bomb)
+	waitthread append_cube -9999 9999 -9999 -2300 -1159 -398 16	//Cannon (bomb)
+	waitthread append_cube -9999 9999 -9999 -2300 -400 -33 17	//South Storage (bomb)
+
+
+end
+
+setup_new_bsp_obj_team3:
+	level.map_sectors[0] = "ERROR"::"ERR"
+	level.map_sectors[1] = "East Beach Ditch"::"EBD"
+	level.map_sectors[2] = "West Waterfront"::"WWF"
+	level.map_sectors[3] = "East Waterfront"::"EWF"
+	level.map_sectors[4] = "West Beach"::"WB" //at the rocks and entrances
+	level.map_sectors[5] = "East Beach"::"EB" //at the rocks and entrances
+	level.map_sectors[6] = "East Bunker Entrance"::"EBE"
+	level.map_sectors[7] = "East Bunker Stairs"::"EBS"
+	level.map_sectors[8] = "West Bunker Entrance"::"WBE"
+	level.map_sectors[9] = "West Bunker Stairs"::"WBS"
+	level.map_sectors[10] = "Center Intersection"::"CI"
+	level.map_sectors[11] = "Bunk Bed Room"::"BBR0"
+	level.map_sectors[12] = "Above Bunk Bed Room"::"BBR1"
+	level.map_sectors[13] = "West Bunker Top"::"WBT"
+	level.map_sectors[14] = "West Beach Ditch"::"WBD"
+	level.map_sectors[15] = "Center Bunker Stairs"::"CBS"
+	level.map_sectors[16] = "Center Bunker Porthole"::"CBP"
+	level.map_sectors[17] = "Center Storage"::"CST"
+	level.map_sectors[18] = "West Bunker Roof"::"WBR"
+	level.map_sectors[19] = "East Bunker Top"::"EBT"
+	level.map_sectors[20] = "East Bunker Roof"::"EBR"
+	level.map_sectors[21] = "Center Cliff"::"CC"
+	level.map_sectors[22] = "West Cliff"::"WC"
+	level.map_sectors[23] = "West Cannon Ramp"::"WCR"
+	level.map_sectors[24] = "East Top Hill"::"ETH"
+	level.map_sectors[25] = "West Top Hill"::"WTH"
+	level.map_sectors[26] = "East Top Ditch"::"ETD"
+	level.map_sectors[27] = "West Top Ditch"::"WTD"
+	level.map_sectors[28] = "East Cannon"::"EC"
+	level.map_sectors[29] = "West Cannon"::"WC"
+	level.map_sectors[30] = "Center South Path"::"CSP"
+
+	level.map_baseid = 0 // beach
+	level.map_modelorigin = ( 370 -1163 -100 )
+	level.map_minextents = ( -3000 -6500 -500 )
+	level.map_maxextents = ( 3500 3000 1400 )
+
+	waitthread append_cube 156 9999 -9999 800 68 9999 24 // East Top Hill
+	waitthread append_cube 156 9999 800 9999 68 9999 25 // West Top Hill
+	waitthread append_cube -500 9999 -732 1250 -500 68 21 // Center Slope
+	waitthread append_cube -500 9999 1950 9999 -500 461 22 // West Slope
+	waitthread append_cube 156 280 -9999 800 461 1206 26 // E TOP TRENCH
+	waitthread append_cube 156 280 800 1950 461 1206 27 // W TOP TRENCH
+	waitthread append_cube 156 330 -9999 -947 68 1117 26 // E TOP TRENCH
+	waitthread append_cube 180 9999 -9999 -636 1117 9999 28 // E Cannon
+	waitthread append_cube 170 9999 1840 9999 461 9999 29 // W Cannon
+	waitthread append_cube 170 9999 -636 1840 1206 9999 30 // Center Back Path
+
+	waitthread append_cube -9999 -490 800 9999 -2500 -500 14 // West Trench
+	waitthread append_cube -9999 -490 -9999 800 -2500 -500 1 // East Trench
+	waitthread append_cube -9999 9999 800 9999 -9999 -2500 2 //West Sand Beach
+	waitthread append_cube -9999 9999 -9999 800 -9999 -2500 3 // East Sand Beach
+	waitthread append_cube -490 9999 800 9999 -2500 -500 4 // West Rock Beach
+	waitthread append_cube -490 9999 -9999 800 -2500 -500 5 //East Rock Beach
+	waitthread append_cube -9999 9999 -1333 -778 -2000 -1200 5 //East Rock Beach Hole
+	waitthread append_cube -9999 -442 643 826 -1004 -680 6 //Middle Entance ramp
+	waitthread append_cube -9999 -442 325 1027 -700 -126 6 //Middle Entance
+	waitthread append_cube -9999 -239 396 949 -126 523 7 //Middle Bunker Stairs
+	waitthread append_cube -9999 -500 2045 9999 -500 -126 8 //West Bunker Entrance
+	waitthread append_cube -9999 -222 2125 9999 -126 523 9 //West Bunker Stairs
+	waitthread append_cube -9999 -500 2350 9999 -500 140 8 //West Bunker Entrance
+
+	waitthread append_cube -9999 -41 949 2125 311 523 10 //Center Crossing Stairs
+	waitthread append_cube -9999 -30 1250 1950 -640 311 11 //Bunk Bed Room
+	waitthread append_cube -30 150 1250 1950 -640 523 12 //Above Bunk Bed Room
+	waitthread append_cube 150 362 1250 1950 -640 461 13 //West bunker Top
+	waitthread append_cube -9999 150 1087 1636 523 1365 15 //Center bunker Stairs
+	waitthread append_cube -9999 -18 717 1202 523 1073 16 //Center bunker PortHole
+	waitthread append_cube -18 150 757 1087 1072 1549 17 //Center bunker Crates
+	waitthread append_cube -18 340 205 757 1222 1650 17 //Center bunker Crates
+	waitthread append_cube 362 9999 1250 1950 -640 461 18 //West bunker Roof
+	waitthread append_cube 122 362 -1564 -732 -1036 68 19 //East bunker Top
+	waitthread append_cube 362 9999 -1564 -732 -1036 68 20 //East bunker Roof
+	waitthread append_cube -21 302 1636 2130 857 1791 23 //West Cannon Ramp
+end
+
+
+
+setup_new_bsp_obj_team1:
+	level.map_sectors[0] = "Main Street"::"M"
+	level.map_sectors[1] = "Main Street Ladder House"::"ML"
+	level.map_sectors[2] = "Main Street Tub House"::"MT"
+	level.map_sectors[3] = "Main Street East Bldg"::"MBE"
+	level.map_sectors[4] = "Main Street Corner Bldg"::"MBC"
+	level.map_sectors[5] = "Main Street North Bldg"::"MBN"
+	level.map_sectors[6] = "Main Street Northwest Ruins"::"MNW"
+	level.map_sectors[7] = "Main Street Southeast Ruins"::"MSE"
+	level.map_sectors[8] = "Main Street South Ruins"::"MSR"
+	level.map_sectors[9] = "Main Street North"::"MN"
+	level.map_sectors[10] = "Main Street West"::"MW"
+	level.map_sectors[11] = "Bushes"::"B"
+	level.map_sectors[12] = "Alley West"::"AW"
+	level.map_sectors[13] = "Alley East"::"AE"
+	level.map_sectors[14] = "Alley Sniper House"::"AS"
+	level.map_sectors[15] = "Alley West Bldg"::"ABW"
+	level.map_sectors[16] = "Alley East Bldg"::"ABE"
+	level.map_sectors[17] = "Church Front"::"CF"
+	level.map_sectors[18] = "Church Back"::"CB"
+	level.map_sectors[19] = "Church Cemetary"::"CC"
+	level.map_sectors[20] = "Church Southeast Sector"::"CSE"
+	level.map_sectors[21] = "Church Southwest Sector"::"CSW"
+	level.map_sectors[22] = "Main Street South"::"MS"
+	level.map_sectors[23] = "Alley Center Bldg"::"ABC"
+	level.map_sectors[24] = "Bush Ruins"::"BR"
+
+	level.map_baseid = 0 // main street
+	level.map_modelorigin = ( 4700 470 40 )
+	level.map_minextents = ( -1400 -2600 -500 )
+	level.map_maxextents = ( 6200 6200 1000 )
+
+	waitthread append_cube -9999 9999 3415 9999 -9999 9999 9 // ms north
+	waitthread append_cube -9999 9999 -9999 1875 4330 9999 22 // ms south
+	waitthread append_cube -9999 9999 1875 2300 4330 9999 10 // ms west
+	waitthread append_cube -9999 9999 2300 3415 3955 9999 10 // ms west
+	waitthread append_cube -9999 9999 3415 3830 4265 9999 10 // ms west
+
+	waitthread append_cube -9999 9999 -9999 2350 -805 330 21 // church sw sector
+	waitthread append_cube -9999 9999 -9999 2350 -9999 -805 20 // church se sector
+	waitthread append_cube -9999 9999 2350 5200 -9999 970 19 // church cemetary
+
+	waitthread append_cube -9999 9999 4391 9999 970 2430 11 // bushes
+	waitthread append_cube -9999 9999 5200 9999 -9999 970 11 // bushes
+
+	waitthread append_cube -9999 9999 -9999 4135 1005 2870 12 // alley west
+	waitthread append_quadprism -9999 9999 4515 2760 4670 1845 4135 1845 4135 2760 12 // alley west
+	waitthread append_cube -9999 9999 -9999 3000 330 1230 13 // alley east
+	waitthread append_cube -9999 9999 3000 3510 520 1230 13 // alley east
+	waitthread append_cube -9999 9999 3510 3967 520 1005 13 // alley east
+
+	waitthread append_cube -9999 9999 2300 2745 3955 4330 1 // allied ladder house
+	waitthread append_cube -9999 9999 2945 3415 3955 4470 2 // tub house
+
+	waitthread append_cube -9999 9999 2535 3190 2890 3350 3 // ms east bldg
+	waitthread append_cube -9999 9999 2535 3190 2720 2890 3 // ms east bldg
+	waitthread append_cube -9999 9999 3190 3445 2720 3360 3 // ms east bldg
+	waitthread append_cube -9999 9999 3445 3755 2870 3265 4 // ms corner bldg
+	waitthread append_cube -9999 9999 3755 4135 2870 3300 4 // ms corner bldg
+	
+	waitthread append_cube -9999 9999 -9999 1480 3775 4345 8 // ms south ruins
+	waitthread append_cube -9999 9999 -9999 1630 2720 3775 7 // ms southeast ruins
+	waitthread append_cube -9999 9999 1630 1820 2720 3385 7 // ms southeat ruins
+	waitthread append_cube -9999 9999 1820 2535 2720 3385 7 // ms southeast ruins
+	waitthread append_quadprism -9999 9999 1700 3670 1820 3385 1630 3385 1630 3775 7 // ms southeast ruins
+
+	waitthread append_cube -9999 9999 3830 9999 4640 9999 6 // ms nw ruins
+	waitthread append_quadprism -9999 9999 3830 4640 4135 4640 4135 4035 3590 4265 6 // ms nw ruins
+	waitthread append_quadprism -9999 9999 4135 4640 4360 4640 4360 3900 4135 4035 6 // ms nw ruins
+	waitthread append_cube -9999 9999 4360 4530 3900 4640 6 // ms nw ruins
+	waitthread append_quadprism -9999 9999 4530 4640 4765 4640 4765 3745 4530 3900 6 // ms nw ruins
+	waitthread append_quadprism -9999 9999 4765 4640 4950 4640 4950 3475 4765 3745 6 // ms nw ruins
+	waitthread append_quadprism -9999 9999 4950 4640 5010 4640 5010 3490 4950 3475 6 // ms nw ruins
+	waitthread append_quadprism -9999 9999 5010 4640 5455 4640 5455 3605 5010 3490 6 // ms nw ruins
+	waitthread append_cube -9999 9999 5455 9999 3605 4640 6 // ms nw ruins
+	waitthread append_quadprism -9999 9999 5180 2855 5010 3490 5455 3605 5630 2960 5 // ms north bldg
+	waitthread append_quadprism -9999 9999 5455 3605 9999 3605 9999 2960 5630 2960 5 // ms north bldg
+
+	waitthread append_cube -9999 9999 3967 4410 2145 2760 15 // alley west bldg
+	waitthread append_cube -9999 9999 3967 4391 970 1450 16 // alley east bldg
+	waitthread append_cube -9999 9999 3967 4410 1450 1885 23 // alley center bldg
+	waitthread append_cube -9999 9999 4391 4980 970 1400 24 // bush ruins
+
+	waitthread append_quadprism -9999 9999 3115 1230 3295 1540 3690 1315 3510 985 14 // alley sniper house
+
+	waitthread append_cube -9999 9999 635 1300 -805 35 18 // church back
+	waitthread append_cube -9999 9999 1300 1595 -860 90 17 // church front
+	waitthread append_cube -9999 9999 1595 2350 -805 35 17 // church front
+	waitthread append_quadprism -9999 9999 2350 -805 2350 35 2430 -60 2430 -740 17 // church front
+	waitthread append_quadprism -9999 9999 2430 -575 2430 -190 2550 -305 2550 -460 17 // church front
+end
+
+
+setup_new_bsp_mohdm7:
+	level.map_sectors[0] = "East Path"::"PE"
+	level.map_sectors[1] = "Mosque Courtyard"::"MC"
+	level.map_sectors[2] = "Mosque Roof"::"M1"
+	level.map_sectors[3] = "Mosque Back"::"MB"
+	level.map_sectors[4] = "Mosque Ground Floor"::"M0"
+	level.map_sectors[5] = "Mosque Radio"::"MR"
+	level.map_sectors[6] = "Secret Passage"::"SP"
+	level.map_sectors[7] = "Northwest Bldg"::"NW"
+	level.map_sectors[8] = "Northeast Bldg"::"NE"
+	level.map_sectors[9] = "East Bldg"::"E"
+	level.map_sectors[10] = "Center Bldg Ground Floor"::"C0"
+	level.map_sectors[11] = "Center Bldg Roof"::"C1"
+	level.map_sectors[12] = "Center Passageway"::"CP"
+	level.map_sectors[13] = "Southwest Sector"::"OSW"
+	level.map_sectors[14] = "West Path"::"PW"
+	level.map_sectors[15] = "Northwest Sector"::"ONW"
+	level.map_sectors[16] = "North Sector"::"ON"
+	level.map_sectors[17] = "Center Path"::"PC"
+	level.map_sectors[18] = "Southeast Path"::"PSE"
+
+	level.map_baseid = 16 // north sector
+	level.map_modelorigin = ( 530 -70 100 )
+	level.map_minextents = ( -4500 -2500 -500 )
+	level.map_maxextents = ( 2500 4000 1000 )
+	
+	waitthread append_cube -9999 9999 -835 9999 895 9999 15 // northwest sector
+	waitthread append_cube -9999 9999 -1335 -630 1855 9999 14 // west path
+	waitthread append_cube -9999 9999 -9999 -835 -9999 695 18 // southeast path
+	waitthread append_cube -9999 9999 -1563 -835 -400 1855 17 // center path
+	waitthread append_cube -9999 9999 -9999 -1335 695 9999 13 // southwest sector
+	waitthread append_cube -9999 9999 -1800 -10 -9999 -810 0 // east path
+	waitthread append_cube -9999 9999 -10 9999 -9999 -1008 0 // east path
+	waitthread append_triprism -9999 9999 -10 -1000 255 -1008 -10 -1008 0 // east path
+
+	waitthread append_cube -9999 276 -9999 -2520 2125 9999 1 // mosque courtyard
+	waitthread append_cube -9999 276 -3350 -2623 2087 2125 1 // mosque courtyard
+	waitthread append_cube -9999 9999 -9999 -3350 -9999 2125 3 // mosque back
+
+	waitthread append_cube -9999 276 -3350 -2623 550 2087 4 // mosque ground floor
+	
+	waitthread append_cube -9999 276 -2623 -1935 550 1215 4 // mosque ground floor
+	waitthread append_cube -9999 276 -2623 -2430 1025 1215 13 // southwest sector
+
+	waitthread append_cube 276 9999 -2940 -1935 550 9999 2 // mosque roof
+	waitthread append_cube 276 9999 -9999 -2940 1325 9999 2 // mosque roof
+
+	waitthread append_cube -9999 9999 -3350 -2940 760 1325 5 // mosque radio
+	waitthread append_cube 276 9999 -3065 -2820 1325 1580 5 // mosque radio
+	waitthread append_cube 276 9999 -3350 -2940 550 760 5 // mosque radio
+	
+	waitthread append_cube -9999 9999 -3350 -1935 -498 550 6 // secret passage 
+
+	waitthread append_cube -9999 9999 -630 135 2050 9999 7 // northwest bldg
+	waitthread append_cube -9999 9999 135 200 1545 9999 7 // northwest bldg
+	waitthread append_cube -9999 9999 200 625 1405 9999 7 // northwest bldg
+	waitthread append_cube 96 9999 200 625 1350 9999 7 // northwest bldg
+
+	waitthread append_cube 96 9999 -645 135 1545 1855 7 // northwest bldg
+	waitthread append_cube 96 9999 -630 135 1855 9999 7 // northwest bldg
+
+	waitthread append_cube 24 9999 635 1247 -9999 -1008 8 // northeast bldg
+	waitthread append_cube -9999 9999 1247 9999 -9999 -1008 8 // northeast bldg
+	waitthread append_cube -9999 9999 1535 9999 -9999 9999 8 // northeast bldg
+	
+	waitthread append_cube -9999 9999 -1800 -1470 -1380 -1245 9 // east bldg
+	waitthread append_cube -9999 9999 -1800 -1230 -1245 -810 9 // east bldg
+	waitthread append_cube -57 9999 -1230 -1175 -1245 -810 9 // east bldg
+
+	waitthread append_cube -9999 9999 -950 -10 -810 225 10 // center bldg ground floor
+	waitthread append_cube 40 9999 -390 40 -1000 225 11 // center bldg roof
+	waitthread append_cube -9999 9999 -950 -265 -620 225 10 // center bldg ground floor
+	
+	waitthread append_cube -9999 9999 -1935 -1335 695 1125 12 // center passage
+	waitthread append_cube -9999 9999 -1935 -1563 -400 695 12 // center passage
+
+end
+
+
+setup_new_bsp_mohdm1:
+	level.map_sectors[0] = "Center Sector"::"OC"
+	level.map_sectors[1] = "Northeast Bldg"::"NE"
+	level.map_sectors[2] = "Southeast Bldg Cellar"::"SEC"
+	level.map_sectors[3] = "Southeast Bldg Ground Floor"::"SE0"
+	level.map_sectors[4] = "Southeast Bldg First Floor"::"SE1"
+	level.map_sectors[5] = "Northeast Sector"::"ONE"
+	level.map_sectors[6] = "East Bridge"::"BE"
+	level.map_sectors[7] = "Center Bldg Ground Floor"::"C0"
+	level.map_sectors[8] = "Center Bldg First Floor"::"C1"
+	level.map_sectors[9] = "Northwest Bldg"::"NW"
+	level.map_sectors[10] = "Northwest Stone House"::"NWS"
+	level.map_sectors[11] = "South Bridge"::"BS"
+	level.map_sectors[12] = "South Path"::"PS"
+	level.map_sectors[13] = "North Path"::"PN"
+	level.map_sectors[14] = "West Sector"::"OW"
+	level.map_sectors[15] = "East Sector"::"OE"
+	level.map_sectors[16] = "Southeast Sector"::"OSE"
+	level.map_sectors[17] = "Northwest Sector"::"ONW"
+
+	level.map_baseid = 0 // center sector
+	level.map_modelorigin = ( 200 -300 400 )
+	level.map_minextents = ( -2500 -2000 -200 )
+	level.map_maxextents = ( 2500 3400 1000 )
+
+	waitthread append_cube -9999 9999 1030 9999 1925 9999 17 // northwest sector
+
+	waitthread append_cube -9999 9999 -9999 255 1160 9999 12 // south path
+	waitthread append_cube -9999 9999 -9999 -525 885 1655 12 // south path
+	waitthread append_cube 384 9999 -9999 255 2165 2445 14 // west sector
+	waitthread append_cube -9999 9999 255 1030 2165 9999 14 // west sector
+	waitthread append_cube -9999 9999 255 515 2755 9999 12 // south path
+
+	waitthread append_cube -9999 9999 255 1030 1160 2165 13 // north path
+	waitthread append_cube -9999 9999 990 9999 885 1925 13 // north path
+	
+	waitthread append_cube -9999 9999 -9999 -580 -9999 135 16 // southeast sector
+	waitthread append_cube -9999 9999 -580 9999 -9999 135 15 // east sector
+
+	waitthread append_cube -9999 9999 710 9999 10 885 1 // northeast bldg
+	waitthread append_cube 384 9999 640 930 -70 885 1 // northeast bldg
+	waitthread append_cube 528 9999 1455 9999 885 970 1 // northeast bldg
+	
+	waitthread append_cube -9999 9999 1025 9999 -9999 10 5 // northeast platform
+	
+	waitthread append_cube -9999 168 -9999 -265 135 885 2 // cellar
+	waitthread append_cube 168 384 -9999 -265 135 885 3 // se bldg ground floor
+	waitthread append_cube -9999 384 -1270 -1005 520 635 2 // cellar
+	waitthread append_cube 384 9999 -9999 -225 135 885 4 // se bldg first floor
+	waitthread append_cube 384 9999 -1005 -580 400 635 3 // se bldg ground floor
+	waitthread append_cube 168 9999 -1005 -580 135 400 4 // se bldg first floor
+	waitthread append_cube -9999 9999 -9999 -1145 135 265 16 // southeast sector
+
+	waitthread append_cube 384 9999 -545 -350 885 2165 11 // south bridge
+
+	waitthread append_cube -9999 384 -375 710 1160 1655 7 // center bldg ground floor
+	waitthread append_cube -9999 384 710 1335 1160 1525 7 // center bldg ground floor
+	waitthread append_cube 384 9999 -375 710 1160 1655 8 // center bldg first floor
+	waitthread append_cube 384 9999 710 1335 1160 1525 8 // center bldg first floor
+	waitthread append_cube 608 9999 1335 1410 1160 1525 8 // center bldg first floor
+
+	waitthread append_cube -9999 9999 515 9999 2985 9999 9 // northwest bldg
+	waitthread append_cube -9999 9999 1030 9999 2345 2985 9 // northwest bldg
+	waitthread append_cube 672 9999 950 9999 2345 2985 9 // northwest bldg
+	waitthread append_cube -9999 9999 1030 1335 1925 2230 10 // northwest bldg #2
+	
+	waitthread append_cube 384 9999 -265 710 350 595 6 // east bridge
+end
+
+
+setup_new_bsp_mohdm5:
+	level.map_sectors[0] = "North Sector"::"N"
+	level.map_sectors[1] = "River West"::"RW"
+	level.map_sectors[2] = "River Center"::"RC"
+	level.map_sectors[3] = "River East"::"RE"
+	level.map_sectors[4] = "West Bridge"::"BW"
+	level.map_sectors[5] = "Center Bridge"::"BC"
+	level.map_sectors[6] = "East Bridge"::"BE"
+	level.map_sectors[7] = "West Sector"::"W"
+	level.map_sectors[8] = "East Sector"::"E"
+	level.map_sectors[9] = "Southeast Sector"::"SE"
+	level.map_sectors[10] = "Southwest Sector"::"SW"
+	level.map_sectors[11] = "South Sector"::"S"
+	level.map_sectors[12] = "Northeast Sector"::"NE"
+	level.map_sectors[13] = "Northwest Sector"::"NW"
+
+	level.map_baseid = 0 // north sector
+	level.map_modelorigin = ( 2100 -3800 350 )
+	level.map_minextents = ( -2500 -8000 -600 )
+	level.map_maxextents = ( 6000 -900 1000 )
+
+	waitthread append_cube -9999 9999 2555 9999 -3520 9999 13 // northwest sector
+	waitthread append_cube -9999 9999 4040 9999 -4440 -3520 13 // northwest sector
+	waitthread append_triprism -9999 9999 3580 -3520 4040 -3520 4040 -4215 13 // northwest sector
+
+	waitthread append_cube -9999 9999 1050 2660 -3210 9999 7 // west sector
+	waitthread append_quadprism -9999 9999 1085 -3210 2660 -3210 2555 -3520 1085 -3520 7 // west sector
+
+	waitthread append_cube -9999 9999 -9999 1735 -5630 -4025 11 // south sector
+
+	waitthread append_cube -9999 9999 -9999 -395 -4585 9999 10 // southwest sector
+	waitthread append_quadprism -9999 9999 -395 9999 520 9999 520 -4025 -395 -4360 10 // southwest sector
+	
+	waitthread append_cube -9999 9999 200 2055 -9999 -5465 8 // east sector
+
+	waitthread append_cube -9999 9999 -9999 200 -9999 -5250 9 // southeast sector
+	waitthread append_triprism -9999 9999 -370 -5250 200 -5250 200 -5465 11 // south sector
+
+	waitthread append_cube -9999 9999 2515 9999 -9999 -5895 12 // northeast sector
+	waitthread append_cube -9999 9999 3720 9999 -5895 -5130 12 // northeast sector
+	waitthread append_triprism -9999 9999 3335 -5895 3720 -5380 3720 -5895 12 // northeast sector
+
+	waitthread append_quadprism -9999 9999 1505 -4555 2785 -4555 2740 -5100 1505 -5100 5 // center bridge
+
+	waitthread append_cube -9999 9999 520 1050 -2565 9999 1 // river west
+	waitthread append_quadprism -9999 112 520 -2850 520 -2565 1050 -2565 1085 -2850 1 // river west
+	waitthread append_quadprism 112 9999 520 -2850 520 -2565 1050 -2565 1085 -2850 4 // west bridge
+	waitthread append_cube -9999 9999 520 1085 -4025 -2850 1 // river west
+	waitthread append_cube -9999 9999 1085 1735 -4025 -3520 1 // river west
+	
+	waitthread append_cube -9999 9999 1735 2555 -4660 -3520 2 // river center
+	waitthread append_quadprism -9999 112 1735 -4660 2555 -4660 2515 -5000 1735 -5000 2 // river center
+	waitthread append_quadprism 112 9999 1735 -4660 2555 -4660 2515 -5000 1735 -5000 5 // center bridge
+	waitthread append_quadprism -9999 9999 1735 -5000 2515 -5000 2515 -5500 1735 -5630 2 // river center
+	
+	waitthread append_quadprism -9999 9999 1735 -5630 2515 -5500 2620 -6020 2055 -6150 3 // river east
+	waitthread append_quadprism -9999 9999 2055 -6150 2620 -6020 2620 -9999 2055 -9999 3 // river east
+	waitthread append_cube 112 9999 2055 2620 -6730 -6445 6 // east bridge
+end
+
+
+setup_new_bsp_mohdm3:
+	level.map_sectors[0] = "Center Sector"::"OC"
+	level.map_sectors[1] = "Pub Ground Floor"::"P0"
+	level.map_sectors[2] = "Pub First Floor"::"P1"
+	level.map_sectors[3] = "Library"::"L"
+	level.map_sectors[4] = "Manor Ground Floor"::"M0"
+	level.map_sectors[5] = "Manor First Floor"::"M1"
+	level.map_sectors[6] = "Manor Front"::"MF"
+	level.map_sectors[7] = "Gallery Entry"::"GE"
+	level.map_sectors[8] = "Gallery Lounge"::"GL"
+	level.map_sectors[9] = "Gallery Stairs"::"GS"
+	level.map_sectors[10] = "Gallery Dining"::"GD"
+	level.map_sectors[11] = "Gallery Balcony"::"GB"
+	level.map_sectors[12] = "Clock Tower"::"CT"
+	level.map_sectors[13] = "South Gate"::"GS"
+	level.map_sectors[14] = "South Sector"::"OS"
+	level.map_sectors[15] = "Pub Front"::"PF"
+	level.map_sectors[16] = "Covered Walkway"::"CW"
+	level.map_sectors[17] = "North Sector"::"ON"
+	level.map_sectors[18] = "Library Front"::"LF"
+	level.map_sectors[19] = "East Sector"::"OE"
+	level.map_sectors[20] = "Pub Balcony"::"PB"
+	
+	level.map_baseid = 0 // center sector
+	level.map_modelorigin = ( 3100 -3100 150 )
+	level.map_minextents = ( -1500 -5000 -500 )
+	level.map_maxextents = ( 7000 1000 2000 )
+
+	waitthread append_cube -9999 9999 -9999 2350 -9999 -1895 12 // clock tower
+	waitthread append_cube -9999 9999 -9999 1670 -1895 -220 14 // south sector
+	waitthread append_cube -9999 9999 -9999 640 -750 9999 13 // south gate
+	waitthread append_cube -9999 9999 390 1760 -220 9999 15 // pub front
+	waitthread append_quadprism -9999 9999 1360 -220 1760 -220 1760 -555 1670 -555 15 // pub front
+
+	waitthread append_cube -9999 9999 4480 9999 -9999 9999 17 // north sector
+	waitthread append_cube -9999 9999 3465 5065 -9999 -3350 19 // east sector
+
+	waitthread append_cube -9999 9999 2685 4480 -2220 9999 18 // library front
+	waitthread append_quadprism -9999 9999 2685 -2220 2685 -1895 2850 -1895 3465 -2220 0 // library front
+	waitthread append_cube -9999 9999 1760 3225 -1580 9999 16 // covered walkway
+	waitthread append_quadprism -9999 9999 3225 -1580 2975 -1580 3165 -1415 3225 -1385 18 // library front
+
+	waitthread append_cube -9999 162 -9999 1175 120 9999 1 // pub ground floor
+	waitthread append_cube 162 9999 -9999 1175 120 9999 2 // pub first floor
+	waitthread append_cube 162 9999 945 1090 -30 120 20 // pub balcony
+	waitthread append_cube -9999 9999 3225 4025 -1460 9999 3 // library
+	waitthread append_cube -9999 248 4480 5065 -3590 -2690 4 // manor ground floor
+	waitthread append_cube 248 9999 4480 5065 -3590 -2690 5 // manor first floor
+	waitthread append_cube 248 9999 5065 5225 -3300 -2985 5 // manor first floor (overhang)
+
+	waitthread append_cube -9999 9999 3425 3915 -2960 -2615 6 // manor front
+	waitthread append_quadprism -9999 9999 3915 -2960 3915 -3520 3465 -3350 3425 -2960 6 // manor front (east)
+	waitthread append_quadprism -9999 9999 3915 -2615 3425 -2615 3465 -2220 3915 -2055 6 // manor front (west)
+	waitthread append_cube -9999 9999 3915 4480 -3520 -2055 6 // manor front
+
+	waitthread append_cube -9999 9999 1670 2685 -1895 -850 7 // gallery entry
+	waitthread append_cube -9999 9999 1670 2060 -850 -555 7 // gallery entry
+
+	waitthread append_cube -9999 9999 1950 2685 -2495 -1895 9 // gallery stairs (main body)
+	waitthread append_cube -9999 9999 1950 2350 -2615 -2495 9 // gallery stairs (main body)
+	waitthread append_cube -9999 144 1950 2685 -1985 -1510 8 // gallery lounge
+	waitthread append_cube -9999 9999 2350 2685 -1985 -1895 9 // gallery stairs (corner)
+	waitthread append_cube 144 9999 1670 2685 -1895 -1510 10 // gallery dining
+
+	waitthread append_cube 208 9999 2350 2850 -2715 -1895 11 // gallery balcony
+	waitthread append_cube 208 9999 1950 2615 -2615 -1895 9 // gallery stairs (first floor)
+	waitthread append_quadprism 208 9999 2615 -2045 2740 -2175 2740 -2500 2615 -2615 9 // gallery stairs (first floor)
+
+/*
+	waitthread append_cube -9999 9999 1950 2685 -2495 -1895 9 // gallery stairs (main body)
+	waitthread append_cube 208 9999 1950 2850 -2715 -1940 11 // gallery balcony
+	waitthread append_cube 208 9999 1950 2615 -2615 -1940 9 // gallery stairs (first floor)
+*/
+end
+
+
+setup_new_bsp_mohdm4:
+	level.map_sectors[0] = "Off The Map - You found a bug!"::"ERR"
+	level.map_sectors[1] = "West Sniper House"::"WS"
+	level.map_sectors[2] = "West Bridge"::"WB"
+	level.map_sectors[3] = "Stone House"::"S"
+	level.map_sectors[4] = "Rug House Ground Floor"::"R0"
+	level.map_sectors[5] = "Rug House First Floor"::"R1"
+	level.map_sectors[6] = "Hotel Ground Floor"::"H0"
+	level.map_sectors[7] = "Hotel First Floor"::"H1"
+	level.map_sectors[8] = "Hotel Second Floor"::"H2"
+	level.map_sectors[9] = "Hotel Stairs Ground Floor"::"HS0"
+	level.map_sectors[10] = "Hotel Stairs First Floor"::"HS1"
+	level.map_sectors[11] = "Hotel Stairs Second Floor"::"HS2"
+	level.map_sectors[12] = "Hotel Courtyard"::"HC"
+	level.map_sectors[13] = "Church"::"CH"
+	level.map_sectors[14] = "Sewer"::"SEW"
+	level.map_sectors[15] = "Storage Room"::"ST"
+	level.map_sectors[16] = "East Sniper House Ground Floor"::"ES0"
+	level.map_sectors[17] = "East Sniper House First Floor"::"ES1"
+	level.map_sectors[18] = "South Gate"::"GS"
+	level.map_sectors[19] = "Cart"::"C"
+	level.map_sectors[20] = "West Gate"::"GW"
+	level.map_sectors[21] = "Main Street West"::"MW"
+	level.map_sectors[22] = "Church Back Alley"::"CHA"
+	level.map_sectors[23] = "North Gate"::"GN"
+	level.map_sectors[24] = "Hotel Front"::"HF"
+	level.map_sectors[25] = "Bridge"::"B"
+	level.map_sectors[26] = "River South"::"RS"
+	level.map_sectors[27] = "River North"::"RN"
+	level.map_sectors[28] = "Main Street East"::"ME"
+	level.map_sectors[29] = "East Gate"::"GE"
+	level.map_sectors[30] = "Storage Roof"::"STR"
+	
+	level.map_baseid = 0 // outside
+	level.map_modelorigin = ( 0 0 500 )
+	level.map_minextents = ( -3000 -4000 -300 )
+	level.map_maxextents = ( 3000 5000 2000 )
+
+	waitthread append_cube -9999 9999 -9999 9999 -9999 -1995 29 // east gate
+	waitthread append_cube -9999 9999 -9999 0 -1995 870 26 // river south
+	waitthread append_cube -9999 9999 0 9999 -865 870 27 // river north
+	waitthread append_cube -9999 9999 -1120 9999 -1995 -865 28 // main street east
+	waitthread append_cube 240 9999 -315 315 -865 870 25 // bridge
+
+	waitthread append_cube -9999 9999 -455 585 870 3415 21 // main street west
+	waitthread append_cube -9999 9999 585 9999 870 2445 23 // north gate
+	waitthread append_cube -9999 9999 455 9999 2445 3415 22 // church back alley
+	waitthread append_cube -9999 9999 -9999 -455 2405 9999 18 // south gate
+	waitthread append_cube -9999 9999 -9999 -1080 870 2405 12 // hotel courtyard
+	waitthread append_cube -9999 9999 -1165 -305 870 1285 24 // hotel front
+
+	waitthread append_cube -9999 9999 -1195 -305 3770 9999 19 // cart
+	waitthread append_cube -9999 9999 -305 9999 3415 9999 20 // west gate
+
+	waitthread append_cube -9999 240 -730 -305 3850 9999 14 // sewer
+	waitthread append_cube -9999 240 -305 9999 870 9999 14 // sewer
+	waitthread append_cube -9999 9999 585 9999 1660 2445 23 // north gate
+	waitthread append_cube -9999 9999 455 585 1660 2445 21 // main street west
+
+	waitthread append_cube -9999 9999 -730 -305 3350 3850 1 // west sniper house
+	waitthread append_cube -9999 9999 -1195 -730 3350 3770 1 // west sniper house
+	waitthread append_cube 532 9999 -890 -730 3770 3915 1 // west sniper house
+	waitthread append_cube -9999 9999 -1195 -760 3270 3350 1 // west sniper house
+	
+	waitthread append_cube 448 9999 -1195 -950 2850 3270 2 // west bridge
+
+	waitthread append_cube -9999 9999 -1410 -840 2405 2850 3 // stone house
+	waitthread append_cube 448 9999 -840 -735 2405 2850 3 // stone house
+
+	waitthread append_cube -9999 472 -1080 -455 1515 2405 4 // rug house ground floor
+	waitthread append_cube 472 9999 -1080 -430 1515 2405 5 // rug house first floor
+	waitthread append_cube 448 9999 -735 -430 2405 2530 5 // rug house first floor
+	
+	waitthread append_cube -9999 432 -1620 -1165 715 1530 9 // hotel stairs ground floor
+	waitthread append_cube 432 608 -1620 -1165 715 1530 10 // hotel stairs first floor
+	waitthread append_cube 608 9999 -1620 -1165 715 1530 11 // hotel stairs second floor
+
+	waitthread append_cube -9999 472 -1165 -305 1285 1515 6 // hotel ground floor
+	waitthread append_quadprism -9999 472 -500 1155 -1165 1155 -1165 1285 -385 1285 6 // hotel ground floor
+	waitthread append_cube 472 728 -1165 -500 870 1515 7 // hotel first floor
+	waitthread append_quadprism 462 768 -305 1285 -500 1100 -500 1515 -305 1515 7 // hotel first floor
+	waitthread append_cube 728 9999 -1165 -500 870 1515 8 // hotel second floor
+	waitthread append_quadprism 728 9999 -305 1285 -500 1100 -500 1515 -305 1515 8 // hotel second floor
+	
+	waitthread append_cube 240 9999 455 760 2445 3255 13 // church
+	
+	waitthread append_cube -9999 240 1290 9999 870 1660 15 // storage room
+	waitthread append_cube -9999 9999 585 1290 845 1400 15 // storage room
+	
+	waitthread append_cube -9999 9999 930 9999 -1350 -715 16 // east sniper ground floor
+	waitthread append_cube -9999 480 360 930 -1350 -865 16 // east sniper ground floor
+	waitthread append_cube 480 9999 330 930 -1350 -865 17 // east sniper first floor
+	
+	waitthread append_cube 553 9999 585 1290 845 1400 30 // storage roof
+end
+
+
+setup_new_bsp_mohdm2:
+	level.map_sectors[0] = "Off The Map - You found a bug!"::"ERR"
+	level.map_sectors[1] = "Church Tower"::"CHT"
+	level.map_sectors[2] = "Church"::"CH"
+	level.map_sectors[3] = "Church Back"::"CHB"
+	level.map_sectors[4] = "Center Bldg Northeast Ground Floor"::"CNE0"
+	level.map_sectors[5] = "Center Bldg Northeast First Floor"::"CNE1"
+	level.map_sectors[6] = "Center Bldg Southeast Ground Floor"::"CSE0"
+	level.map_sectors[7] = "Center Bldg Southeast First Floor"::"CSE1"
+	level.map_sectors[8] = "Center Bldg Southwest Ground Floor"::"CSW0"
+	level.map_sectors[9] = "Center Bldg Southwest First Floor"::"CSW1"
+	level.map_sectors[10] = "Center Bldg Northwest Ground Floor"::"CNW0"
+	level.map_sectors[11] = "Center Bldg Northwest First Floor"::"CNW1"
+	level.map_sectors[12] = "Center Bldg Northwest Second Floor"::"CNW2"
+	level.map_sectors[13] = "Barn"::"B"
+	level.map_sectors[14] = "South Bldg Ground Floor"::"S0"
+	level.map_sectors[15] = "South Bldg First Floor"::"S1"
+	level.map_sectors[16] = "South Bldg Second Floor"::"S2"
+	level.map_sectors[17] = "East Bldg Ground Floor"::"E0"
+	level.map_sectors[18] = "East Bldg Ruins"::"ER"
+	level.map_sectors[19] = "West Bldg Ruins"::"WR"
+	level.map_sectors[20] = "North Ruins"::"NR"
+
+	level.map_sectors[21] = "Center Sector"::"OC"
+	level.map_sectors[22] = "North Sector"::"ON"
+	level.map_sectors[23] = "Northeast Sector"::"ONE"
+	level.map_sectors[24] = "East Sector"::"OE"
+	level.map_sectors[25] = "Southeast Sector"::"OSE"
+	level.map_sectors[26] = "South Sector"::"OS"
+	level.map_sectors[27] = "Southwest Sector"::"OSW"
+	level.map_sectors[28] = "West Sector"::"OW"
+	level.map_sectors[29] = "Northwest Sector"::"ONW"
+
+	level.map_baseid = 0 // outside
+	level.map_modelorigin = ( -500 -2100 200 )
+	level.map_minextents = ( -4500 -4500 -400 )
+	level.map_maxextents = ( 1500 2500 2000 )
+
+	waitthread append_cube -9999 9999 -2150 -445 155 9999 28 // West Sector
+	waitthread append_cube -9999 9999 -2150 -445 -1730 155 21 // Center Sector
+	waitthread append_cube -9999 9999 -445 9999 -390 9999 29 // Northwest Sector
+	waitthread append_cube -9999 9999 -550 9999 -1730 -390 22 // North Sector
+
+	waitthread append_cube -9999 9999 -1575 9999 -9999 -1730 23 // Northeast Sector
+	waitthread append_cube -9999 9999 -9999 -2150 315 9999 27 // Southwest Sector
+
+	waitthread append_cube -9999 9999 -9999 -2150 -1345 315 26 // South Sector
+	waitthread append_cube -9999 9999 -9999 -2150 -9999 -1345 25 // Southeast Sector
+	waitthread append_cube -9999 9999 -9999 -3310 -1345 -1225 25 // Southeast Sector
+	waitthread append_triprism -9999 9999 -3310 -1345 -3310 -1225 -2760 -1345 25 // Southeast Sector
+	waitthread append_cube -9999 9999 -2760 -1575 -9999 -1730 24 // East Sector
+
+	waitthread append_cube -9999 9999 -945 -445 400 795 3    // church back
+	waitthread append_cube -9999 9999 -1190 -190 -535 155 2  // church main body
+	waitthread append_quadprism -9999 9999 -1190 155 -945 400 -445 400 -190 155 2 // church main body - west
+	waitthread append_cube -9999 9999 -1075 -320 -795 -535 1 // church main body - front
+	waitthread append_cube -9999 9999 -840 -550 -1075 -795 1 // church tower
+
+	waitthread append_cube -9999 240 -1865 -1225 -2185 -1730 4 // center bldg north ground floor
+	waitthread append_cube 240 9999 -1865 -1225 -2185 -1730 5 // center bldg north first floor
+	
+	waitthread append_cube -9999 240 -2760 -2150 -2185 -1730 6 // center bldg south ground floor
+	waitthread append_cube 240 9999 -2760 -2150 -2185 -1730 7 // center bldg south first floor
+	waitthread append_cube -9999 9999 -2425 -2150 -1730 -1345 7 // center bldg south first floor
+	
+	waitthread append_cube -9999 240 -2510 -2150 -1050 -390 8 // center bldg southwest ground floor
+	waitthread append_cube 240 9999 -2510 -2150 -1050 -390 9 // center bldg southwest first floor
+	waitthread append_cube -9999 9999 -2600 -2150 -390 315 9 // center bldg southwest first floor
+
+	waitthread append_cube -9999 240 -2150 -1865 -1730 315 10 // center bldg northwest ground floor
+	waitthread append_cube 240 480 -2150 -1865 -1730 315 11 // center bldg northwest first floor
+	waitthread append_cube 480 9999 -2150 -1865 -1730 315 12 // center bldg northwest second floor
+
+	waitthread append_cube -9999 9999 -9999 -2665 1555 9999 13 // barn
+	waitthread append_cube -9999 9999 -2665 -2150 1495 9999 13 // barn
+	
+	waitthread append_cube -9999 9999 -9999 -3310 -1225 -750 14 // south bldg ground floor
+	waitthread append_cube -9999 220 -9999 -3245 -750 -50 14 // south bldg ground floor
+	waitthread append_cube 220 476 -9999 -3245 -750 -50 15 // south bldg first floor
+	waitthread append_cube 476 9999 -9999 -3245 -750 -50 16 // south bldg second floor
+
+	waitthread append_cube -9999 9999 -1925 -1060 -9999 -3265 18 // east bldg ruins
+	waitthread append_cube -9999 9999 -1060 -785 -9999 -3460 18 // east bldg ruins
+	waitthread append_cube -9999 9999 -1925 -1575 -3390 -2945 17 // east bldg ground floor
+
+	waitthread append_cube -9999 9999 -1185 -765 1340 9999 19 // west bldg ruins
+
+	waitthread append_cube -9999 9999 -550 9999 -2835 -2265 20 // north ruins
+	waitthread append_cube -9999 9999 -690 9999 -2265 -1730 20 // north ruins
+	waitthread append_cube -9999 9999 -175 325 -1730 -1600 20 // north ruins
+
+	level.map_testpts[0] = waitthread new_test_pt ( -2000 -2700 100 ) 24
+	level.map_testpts[1] = waitthread new_test_pt ( -2500 -2700 100 ) 24
+end
+
+
+setup_new_bsp_mohdm6:
+	level.map_sectors[2] = "Courtyard"::"C"
+	level.map_sectors[3] = "West Bldg First Story South Side"::"W1S"
+	level.map_sectors[4] = "West Bldg Second Story South Side"::"W2S"
+	level.map_sectors[5] = "West Bldg Ground Floor"::"W0"
+	level.map_sectors[6] = "West Bldg Third Story South Side"::"W3S"
+	level.map_sectors[7] = "West Bldg Staircase"::"WS"
+	level.map_sectors[8] = "West Bldg First Story North Side"::"W1N"
+	level.map_sectors[9] = "West Bldg Second Story North Side"::"W2N"
+	level.map_sectors[10] = "West Bldg Third Story North Side"::"W3N"
+	level.map_sectors[11] = "North Bldg Roof"::"NR"
+	level.map_sectors[12] = "Boiler Room"::"B"
+	level.map_sectors[13] = "Locker Room"::"L"
+	level.map_sectors[14] = "North Bldg Roof"::"NR"
+	level.map_sectors[15] = "East Bldg Ground Floor"::"E0"
+	level.map_sectors[16] = "East Bldg First Floor"::"E1"
+	level.map_sectors[17] = "East Bldg Second Floor"::"E2"
+	level.map_sectors[18] = "East Bldg Staircase"::"ES"
+	level.map_sectors[19] = "South Bldg Staircase"::"SS"
+	level.map_sectors[20] = "South Bldg First Floor"::"S1"
+	level.map_sectors[21] = "South Bldg Second Floor"::"S2"
+	level.map_sectors[22] = "South Bldg Third Floor"::"S3"
+	level.map_sectors[23] = "South Bldg Roof"::"SR"
+	level.map_sectors[24] = "Corner Roof"::"CR"
+	level.map_sectors[25] = "East Roof"::"ER"
+	level.map_sectors[26] = "Secret Room"::"S1R"
+
+	level.map_baseid = 2 // courtyard
+	level.map_modelorigin = ( -400 100 100 )
+	level.map_minextents = ( -2000 -1500 -500 )
+	level.map_maxextents = ( 2000 1500 1500 )
+
+	waitthread append_cube -9999 32 -545 200 512 9999 5 // west bldg ground floor
+	waitthread append_cube 32 272 -545 200 512 9999 3 // west bldg 1st story south side
+	waitthread append_cube 272 512 -545 200 512 9999 4 // west bldg 2nd story south side
+	waitthread append_cube 512 9999 -545 200 512 9999 6 // west bldg 3rd story south side
+
+	waitthread append_cube -9999 272 200 950 512 9999 8 // west bldg 1st story north side
+	waitthread append_cube 272 512 200 950 512 9999 9 // west bldg 2nd story north side
+	waitthread append_cube 512 9999 200 950 512 9999 10 // west bldg 3rd story north side
+
+	waitthread append_cube -9999 9999 200 480 415 900 7 // west bldg staircase
+
+	waitthread append_cube 32 272 -925 200 -650 -260 16 // east bldg 1st floor
+	waitthread append_cube 272 9999 -925 200 -650 -260 17 // east bldg 2nd floor
+
+	waitthread append_cube -9999 9999 -925 200 -9999 -650 18 // east bldg staircase
+	waitthread append_cube -9999 32 -925 200 -670 -260 15 // east bldg ground floor
+
+	waitthread append_cube -9999 9999 -9999 -925 -9999 -145 19 // south bldg staircase
+
+	waitthread append_cube -9999 256 -9999 -800 -145 926 20 // south bldg 1st floor
+	waitthread append_cube 256 496 -9999 -800 -145 926 21 // south bldg 2nd floor
+	waitthread append_cube 496 9999 -9999 -800 -145 926 22 // south bldg 3rd floor
+
+	waitthread append_cube -9999 9999 950 9999 -9999 9999 14 // north roof
+	waitthread append_cube -9999 224 200 950 -9999 180 12 // boiler room
+	waitthread append_cube 224 9999 200 950 -9999 180 14 // north roof room
+	waitthread append_cube 32 224 200 500 -235 180 13 // locker room
+	waitthread append_cube -9999 9999 785 950 -90 180 2 // courtyard
+	
+	waitthread append_cube 32 272 625 780 415 512 8 // west bldg first floor north (balcony)
+	waitthread append_cube 272 512 625 780 415 512 9 // west bldg second floor north (balcony)
+	waitthread append_cube 512 9999 625 780 415 512 10 // west bldg third floor north (balcony)
+
+	waitthread append_cube 272 512 -250 -25 415 512 4 // west bldg second floor south (balcony)
+	waitthread append_cube 512 9999 -250 -25 415 512 6 // west bldg third floor south (balcony)
+
+	waitthread append_cube 32 272 -360 -140 -260 -145 16 // east bldg first floor (balcony)
+	waitthread append_cube 272 9999 -360 -140 -260 -145 17 // east bldg second floor (balcony)		
+
+	waitthread append_cube 256 496 -800 -695 390 650 21 // south bldg 2nd floor (balcony)
+	waitthread append_cube 496 9999 -800 -695 390 650 22 // south bldg 3rd floor (balcony)
+
+	waitthread append_cube 690 9999 -9999 -770 -9999 926 23 // south bldg Roof
+	waitthread append_cube 600 9999 -9999 -545 1146 9999 24 // Corner Roof
+	waitthread append_cube 544 9999 -925 700 -9999 -230 25 // east bldg Roof
+	waitthread append_cube -9999 256 -1001 -800 -129 100 26 // Secret Room
+
+end
+
+
+setup_new_bsp_dm_rockbound:
+	level.map_sectors[0] = "b"::"b"
+
+	level.map_baseid = 0
+	// TODO: set model origin/extents and add sector volumes for dm_rockbound.
+	waitthread append_quadprism 64 192 -1815 -459 -1834 -1061 -2343 -1080 -2465 -441 0
+
+end
+
+append_cube local.zmin local.zmax local.xmin local.xmax local.ymin local.ymax local.sec:
+	waitthread global/libmef/bsp.scr::append_c local.zmin local.zmax local.xmin local.xmax local.ymin local.ymax local.sec level.map_volumes
+end
+
+
+append_triprism local.zmin local.zmax local.x1 local.y1 local.x2 local.y2 local.x3 local.y3 local.sec:
+	waitthread global/libmef/bsp.scr::append_tp local.zmin local.zmax local.x1 local.y1 local.x2 local.y2 local.x3 local.y3 local.sec level.map_volumes
+end
+
+
+append_quadprism local.zmin local.zmax local.x1 local.y1 local.x2 local.y2 local.x3 local.y3 local.x4 local.y4 local.sec:
+	waitthread global/libmef/bsp.scr::append_qp local.zmin local.zmax local.x1 local.y1 local.x2 local.y2 local.x3 local.y3 local.x4 local.y4 local.sec level.map_volumes
+end
