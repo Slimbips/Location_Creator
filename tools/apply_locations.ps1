@@ -56,19 +56,61 @@ $prefix = "^MEFLOC\s+$mapEsc\s+"
 
 $lines = Get-Content -Path $LogPath
 
-$sectorLines = $lines | Where-Object { $_ -match ($prefix + "level\.map_sectors\[\d+\]") } | ForEach-Object { $_ -replace $prefix, "" }
-$appendLines = $lines | Where-Object { $_ -match ($prefix + "waitthread append_(tri|quad)prism") } | ForEach-Object { $_ -replace $prefix, "" }
-$mapBspLines = $lines | Where-Object { $_ -match ($prefix + "level\.map_bsp") } | ForEach-Object { $_ -replace $prefix, "" }
+# Find all MEFLOC lines with their line numbers
+$allMeflocLines = @()
+for ($i = 0; $i -lt $lines.Count; $i++) {
+    if ($lines[$i] -match $prefix) {
+        $allMeflocLines += @{
+            LineNum = $i
+            Line = $lines[$i]
+            Content = $lines[$i] -replace $prefix, ""
+        }
+    }
+}
 
-if (!$sectorLines -or $sectorLines.Count -eq 0) {
-    Write-Error "No sector lines found for map '$Map'. Make sure mef_loc_export is 1 and you finalized sectors."
+# Group sectors by index and only keep the last occurrence of each
+$sectorDefs = @{}
+foreach ($item in $allMeflocLines) {
+    if ($item.Content -match 'level\.map_sectors\[(\d+)\]') {
+        $sectorId = [int]$Matches[1]
+        $sectorDefs[$sectorId] = $item.LineNum
+    }
+}
+
+if ($sectorDefs.Count -eq 0) {
+    Write-Error "No sector lines found for map '$Map'. Make sure you finalized sectors."
     exit 1
 }
 
-if (!$appendLines -or $appendLines.Count -eq 0) {
+# Collect sector definitions and their append lines (only after last sector def)
+$sectorLines = @()
+$appendLines = @()
+foreach ($sectorId in ($sectorDefs.Keys | Sort-Object)) {
+    $sectorStartLine = $sectorDefs[$sectorId]
+    
+    # Get the sector definition
+    foreach ($item in $allMeflocLines) {
+        if ($item.LineNum -eq $sectorStartLine) {
+            $sectorLines += $item.Content
+            break
+        }
+    }
+    
+    # Get all append lines for this sector that come after its definition
+    foreach ($item in $allMeflocLines) {
+        if ($item.LineNum -gt $sectorStartLine -and 
+            $item.Content -match "waitthread append_(tri|quad)prism.*\s$sectorId\s*$") {
+            $appendLines += $item.Content
+        }
+    }
+}
+
+if ($appendLines.Count -eq 0) {
     Write-Error "No append_* lines found for map '$Map'. Make sure you finalized sectors."
     exit 1
 }
+
+$mapBspLines = $allMeflocLines | Where-Object { $_.Content -match "level\.map_bsp" } | ForEach-Object { $_.Content }
 
 $updateMapdesc = $true
 if (!$mapBspLines -or $mapBspLines.Count -eq 0) {
