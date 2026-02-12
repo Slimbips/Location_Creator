@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$LogPath,
     [string]$MapdescPath = "c:\Users\BlueCity\location\Location_Creator\global\libmef\mapdesc.scr",
-    [string]$BspsrcPath = "c:\Users\BlueCity\location\Location_Creator\global\libmef\bspsrc.scr"
+    [string]$BspsrcPath = "c:\Users\BlueCity\location\Location_Creator\global\libmef\bspsrc.scr",
+    [string]$Pk3Path = "c:\mohaa\main\zzzuser-mefy-extgametypes-1_2_2-STOCKMAPS.pk3"
 )
 
 function Get-BlockIndices {
@@ -221,3 +222,40 @@ if ($updateMapdesc) {
 }
 
 Write-Host "Done. Updated bspsrc.scr and mapdesc.scr (mapdesc update: $updateMapdesc)."
+
+# Update pk3 file
+if (Test-Path $Pk3Path) {
+    Write-Host "Updating pk3 file..."
+    
+    $tempDir = "temp_pk3_" + [System.IO.Path]::GetRandomFileName()
+    $zipPath = "${Pk3Path}.zip"
+    
+    try {
+        # Backup and extract
+        Copy-Item $Pk3Path "${Pk3Path}.backup" -Force
+        Rename-Item $Pk3Path $zipPath -Force
+        Expand-Archive $zipPath -DestinationPath $tempDir -Force
+        Remove-Item $zipPath -Force
+        
+        # Copy updated files
+        Copy-Item $BspsrcPath "$tempDir\global\libmef\bspsrc.scr" -Force
+        if ($updateMapdesc) {
+            Copy-Item $MapdescPath "$tempDir\global\libmef\mapdesc.scr" -Force
+        }
+        
+        # Repackage
+        Compress-Archive -Path "$tempDir\*" -DestinationPath $zipPath -Force
+        Move-Item $zipPath $Pk3Path -Force
+        Remove-Item $tempDir -Recurse -Force
+        
+        Write-Host "pk3 updated successfully!"
+    } catch {
+        Write-Error "Failed to update pk3: $_"
+        if (Test-Path "${Pk3Path}.backup") {
+            Copy-Item "${Pk3Path}.backup" $Pk3Path -Force
+            Write-Host "Restored from backup"
+        }
+    }
+} else {
+    Write-Warning "pk3 file not found at $Pk3Path - skipping pk3 update"
+}

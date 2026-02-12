@@ -1310,12 +1310,13 @@ end
 
 
 setup_new_bsp_dm_rockbound:
-	level.map_sectors[0] = "b"::"b"
+
+\tlevel.map_sectors[0] = "BAAATTTUUUSSS"::"b"
 
 	level.map_baseid = 0
 	// TODO: set model origin/extents and add sector volumes for dm_rockbound.
-	waitthread append_quadprism 64 192 -1815 -459 -1834 -1061 -2343 -1080 -2465 -441 0
 
+\twaitthread append_quadprism -33 -31 -2117 1433 -2004 816 -2362 1104 -2441 1414 0
 end
 
 append_cube local.zmin local.zmax local.xmin local.xmax local.ymin local.ymax local.sec:
